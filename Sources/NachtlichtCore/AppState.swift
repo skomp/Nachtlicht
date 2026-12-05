@@ -48,6 +48,7 @@ public struct AppState: Equatable, Sendable {
                 let sixAM = DateComponents(hour: 6, minute: 0, second: 0)
                 config.disabledUntil = calendar.nextDate(
                     after: now, matching: sixAM, matchingPolicy: .nextTime)
+                    ?? now.addingTimeInterval(24 * 3600)
                 config.disabledIndefinitely = false
             case .indefinitely:
                 config.disabledUntil = nil

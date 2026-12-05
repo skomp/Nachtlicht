@@ -102,4 +102,31 @@ private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
         #expect(state(.setSafetyFloor(0.9)).config.safetyFloor == SafetyFloor.maximum)
         #expect(state(.setSafetyFloor(.nan)).config.safetyFloor == SafetyFloor.default)
     }
+
+    @Test func effectiveGainsAppliesFloor() {
+        var s = state(.setBrightness(0))
+        let l1 = luminance(s.effectiveGains(at: now))
+        #expect(l1 > 0)
+        #expect(abs(l1 - 0.03) < 1e-6)
+        s.reduce(.setSafetyFloor(0.11), now: now, calendar: berlin)
+        #expect(abs(luminance(s.effectiveGains(at: now)) - 0.11) < 1e-6)
+        #expect(s.config.manual.brightness == 0)
+    }
+
+    @Test func untilTomorrowBoundaries() {
+        func until(_ t: Date) -> Date? { state(.disable(.untilTomorrow), at: t).config.disabledUntil }
+        #expect(until(berlinDate(2027, 1, 12, 1, 0)) == berlinDate(2027, 1, 12, 6, 0))
+        #expect(until(berlinDate(2027, 1, 12, 6, 0)) == berlinDate(2027, 1, 13, 6, 0))
+        let just = berlinDate(2027, 1, 12, 6, 0).addingTimeInterval(-1)
+        #expect(until(just) == berlinDate(2027, 1, 12, 6, 0))
+        #expect(until(berlinDate(2027, 10, 30, 23, 30)) == berlinDate(2027, 10, 31, 6, 0))
+    }
+
+    @Test func staleExpiryWithoutEvaluate() {
+        var cfg = NachtlichtConfig.defaults
+        cfg.disabledUntil = now.addingTimeInterval(-60)
+        let s = AppState(config: cfg)
+        #expect(!s.isDisabled(at: now))
+        #expect(s.effectiveGains(at: now) == gains(for: cfg.manual, floor: cfg.safetyFloor))
+    }
 }
