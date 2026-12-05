@@ -20,13 +20,29 @@ public final class AppModel {
     @ObservationIgnored private let animationDuration: TimeInterval
     @ObservationIgnored private var timer: DispatchSourceTimer?
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
-    @ObservationIgnored private var hotKey: HotKeyCenter?
     @ObservationIgnored private var systemEvents: SystemEvents?
+    @ObservationIgnored private var frontmostObserver: FrontmostAppObserver?
     @ObservationIgnored private var terminationObserver: (any NSObjectProtocol)?
-    /// True once the live app has tried to register the emergency hotkey.
+    /// True once the live app has tried to register the hotkeys.
     @ObservationIgnored public private(set) var hotKeyAttempted = false
+    /// Actions whose hotkey failed to register in the last attempt. Observable, so Settings refreshes.
+    public private(set) var shortcutFailures: Set<ShortcutAction> = []
+    /// True when the emergency reset runs on the default combo instead of the bound one.
+    public private(set) var emergencyFellBack = false
     /// True when the emergency hotkey is registered (false when none was attempted, e.g. in tests).
-    public var hotKeyRegistered: Bool { hotKey.map { !$0.failed.contains(.emergencyReset) } ?? false }
+    public var hotKeyRegistered: Bool { hotKeyAttempted && !shortcutFailures.contains(.emergencyReset) }
+
+    /// The outcome of one hotkey registration.
+    struct ShortcutRegistration: Equatable {
+        var failed: Set<ShortcutAction>
+        var emergencyFellBack: Bool
+    }
+
+    /// Registers the given bindings (replacing all earlier ones). `makeLive` sets it; nil in tests.
+    @ObservationIgnored var shortcutRegistrar: (([ShortcutAction: KeyCombo]) -> ShortcutRegistration)?
+    /// False until `start()`: events before it (the frontmost-app observer reports inside its init)
+    /// only update the state.
+    @ObservationIgnored private var started = false
     /// The date the single evaluation timer is armed for, if any.
     @ObservationIgnored private(set) var scheduledEvaluation: Date?
     /// 1 while the evaluation timer is armed, else 0. There is never more than one.
@@ -36,8 +52,8 @@ public final class AppModel {
 
     // MARK: Animation state
 
-    /// The gains on screen. nil means identity: nothing applied yet, or after `restoreAll`.
-    @ObservationIgnored private var shownGains: ChannelGains?
+    /// The gains on screen per display. nil means identity everywhere: nothing applied yet, or after `restoreAll`.
+    @ObservationIgnored private var shownPlan: [DisplayKey: ChannelGains]?
     @ObservationIgnored private var animation: Animation?
     @ObservationIgnored private var frameTimer: DispatchSourceTimer?
     /// Monotonic time source for animation frames. Tests replace it.
@@ -52,9 +68,10 @@ public final class AppModel {
     @ObservationIgnored var wakeReapplyDelay: TimeInterval = 2
     var wakeReapplyPending: Bool { wakeReapply != nil }
 
+    /// `from` holds every key of `to` it started with; a key missing from `from` shows its target at once.
     private struct Animation {
-        var from: ChannelGains
-        var to: ChannelGains
+        var from: [DisplayKey: ChannelGains]
+        var to: [DisplayKey: ChannelGains]
         var startTime: TimeInterval
     }
 
@@ -121,8 +138,18 @@ public final class AppModel {
         return enabled.effectiveAdjustment(at: clock(), calendar: calendar) ?? state.config.manual
     }
 
+    /// The gains for each online display at `date`.
+    func plan(at date: Date) -> [DisplayKey: ChannelGains] {
+        var result: [DisplayKey: ChannelGains] = [:]
+        for d in output.displays {
+            result[d.key] = state.effectiveGains(for: d.key, at: date, calendar: calendar)
+        }
+        return result
+    }
+
     /// Applies the current state and arms the evaluation timer.
     public func start() {
+        started = true
         applyAndSchedule(now: clock(), mode: .immediate)
     }
 
@@ -132,40 +159,74 @@ public final class AppModel {
 
     public func send(_ event: AppEvent) {
         let now = clock()
-        let configBefore = state.config
+        let before = state
         state.reduce(event, now: now, calendar: calendar)
+        if state.config.shortcuts != before.config.shortcuts { registerShortcuts() }
         switch event {
         case .emergencyReset:
             cancelAnimation()  // before restoreAll, so that no later frame tints the screen again
             applyAndSchedule(now: now, mode: .immediate)
-            output.restoreAll()  // unconditional: restores ColorSync even if already disabled
-            shownGains = nil
+            output.restoreAll()  // unconditional: restores ColorSync (and hides overlays) even if already disabled
+            shownPlan = nil
             flushPendingSave(force: true)
             return
-        case .enable, .disable, .resumeSchedule, .setAutomatic:
+        case .enable, .disable, .resumeSchedule, .setAutomatic, .stepWarmer, .stepCooler, .stepBrighter,
+            .stepDimmer, .toggleDeepRed:
             applyAndSchedule(now: now, mode: .animated)
+        case .frontmostAppChanged:
+            // Entering or leaving an exception is a jump; switching between other apps changes nothing.
+            let changed = (before.activeException != nil) != (state.activeException != nil)
+            applyAndSchedule(now: now, mode: changed ? .animated : .followAnimation)
         case .evaluate:
             lastEvaluated = now
             let late = scheduledEvaluation.map { now.timeIntervalSince($0) > Self.lateEvaluationTolerance } ?? false
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
-            .setLocation, .setOverrideExpiry:
+            .setLocation, .setOverrideExpiry, .selectDisplay, .setSyncDisplays, .setDisplayExcluded,
+            .setDisplayRenderer, .rememberDisplay, .addException, .removeException:
             applyAndSchedule(now: now, mode: .immediate)
-        // M3a events: applied immediately for now; Task 6 sets their animation rules.
-        case .frontmostAppChanged, .selectDisplay, .setSyncDisplays, .setDisplayExcluded, .setDisplayRenderer,
-            .rememberDisplay, .addException, .removeException, .setShortcut, .stepWarmer, .stepCooler,
-            .stepBrighter, .stepDimmer, .toggleDeepRed:
-            applyAndSchedule(now: now, mode: .immediate)
+        case .setShortcut:
+            // No gains change: re-apply without cutting a running jump short.
+            applyAndSchedule(now: now, mode: .followAnimation)
         }
         // Fade steps change nothing persistent; only a changed config is written.
-        if state.config != configBefore { scheduleSave() }
+        if state.config != before.config { scheduleSave() }
+    }
+
+    /// The event for a global shortcut (pure). `disabledNow` decides which way the toggle goes.
+    static func event(for action: ShortcutAction, disabledNow: Bool) -> AppEvent {
+        switch action {
+        case .emergencyReset: .emergencyReset
+        case .toggleDisable: disabledNow ? .enable : .disable(.indefinitely)
+        case .warmer: .stepWarmer
+        case .cooler: .stepCooler
+        case .brighter: .stepBrighter
+        case .dimmer: .stepDimmer
+        case .toggleDeepRed: .toggleDeepRed
+        }
+    }
+
+    /// Handles a pressed global shortcut.
+    func handleShortcut(_ action: ShortcutAction) {
+        send(Self.event(for: action, disabledNow: state.isDisabled(at: clock())))
+    }
+
+    /// Registers `config.shortcuts` through `shortcutRegistrar` and records the outcome. No-op without one.
+    func registerShortcuts() {
+        guard let registrar = shortcutRegistrar else { return }
+        let result = registrar(state.config.shortcuts)
+        hotKeyAttempted = true
+        if shortcutFailures != result.failed { shortcutFailures = result.failed }
+        if emergencyFellBack != result.emergencyFellBack { emergencyFellBack = result.emergencyFellBack }
     }
 
     /// Re-applies after a system event. Never animated: the screen may be untinted right now.
     /// Idempotent: repeated events re-arm the same single timer and keep at most one wake re-apply.
     public func handle(_ event: SystemEvent) {
         switch event {
-        case .displaysChanged: output.reloadDisplays()
+        case .displaysChanged:
+            output.reloadDisplays()
+            rememberDisplays()
         case .wake, .sessionActive: output.invalidate()
         case .clockChanged: break
         }
@@ -175,7 +236,9 @@ public final class AppModel {
 
     /// Restores default settings and applies them.
     public func resetAllSettings() {
+        let shortcutsBefore = state.config.shortcuts
         state = AppState(config: .defaults)
+        if state.config.shortcuts != shortcutsBefore { registerShortcuts() }
         applyAndSchedule(now: clock(), mode: .immediate)
         flushPendingSave(force: true)
     }
@@ -188,31 +251,53 @@ public final class AppModel {
     @MainActor
     public static func makeLive() -> AppModel {
         let shift = Lifecycle.isShiftHeldNow
-        let output = GammaTableOutput()
+        // With every display on gamma, RoutedOutput only forwards to the gamma output and creates no window.
+        let output = RoutedOutput(gamma: GammaTableOutput(), overlay: OverlayOutput())
         let directory = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Nachtlicht")
         let model = AppModel(
             store: ConfigStore(directory: directory), output: output,
             calendar: .autoupdatingCurrent, startDisabled: shift)
-        let center = HotKeyCenter { [weak model] action in
-            if action == .emergencyReset { model?.send(.emergencyReset) }  // Task 6 wires the rest
+        let center = HotKeyCenter { [weak model] action in model?.handleShortcut(action) }
+        // The registrar owns the centre for the app's lifetime; the centre holds the model weakly.
+        model.shortcutRegistrar = { bindings in
+            center.register(bindings)  // the emergency reset first
+            return ShortcutRegistration(failed: center.failed, emergencyFellBack: center.emergencyFellBack)
         }
-        center.register(model.state.config.shortcuts)
-        model.hotKey = center
-        model.hotKeyAttempted = true
-        model.systemEvents = SystemEvents { [weak model] in model?.handle($0) }
+        model.registerShortcuts()
         Lifecycle.installTerminationRestore(output) { [weak model] in model?.flushPendingSave() }
         model.terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak model] _ in
             MainActor.assumeIsolated { model?.flushPendingSave() }
         }
+        model.systemEvents = SystemEvents { [weak model] in model?.handle($0) }
+        // Reports the current app synchronously here; before `start()` that only updates the state.
+        model.frontmostObserver = FrontmostAppObserver { [weak model] id, _ in
+            model?.send(.frontmostAppChanged(id))
+        }
         model.start()
         return model
     }
 
     // MARK: Internals
+
+    /// Records every online display's name through the reducer. Saves only if the config changed.
+    private func rememberDisplays() {
+        let now = clock()
+        let before = state.config
+        for d in output.displays {
+            state.reduce(.rememberDisplay(d.key, name: d.name), now: now, calendar: calendar)
+        }
+        if state.config != before { scheduleSave() }
+    }
+
+    /// Hands the configured renderer per display to the output, before the apply that follows.
+    private func syncRendererChoices() {
+        let choices = state.config.displays.mapValues(\.renderer)
+        if output.rendererChoices != choices { output.rendererChoices = choices }
+    }
 
     private func reevaluateNow(mode: ApplyMode = .immediate) {
         let now = clock()
@@ -242,7 +327,9 @@ public final class AppModel {
     }
 
     private func applyAndSchedule(now: Date, mode: ApplyMode) {
-        let target = state.effectiveGains(at: now, calendar: calendar)
+        guard started else { return }
+        syncRendererChoices()
+        let target = plan(at: now)
         let statusCase = Self.statusCase(state.status(at: now, calendar: calendar))
         let caseChanged = appliedStatusCase.map { $0 != statusCase } ?? false
         appliedStatusCase = statusCase
@@ -275,15 +362,18 @@ public final class AppModel {
         timer = source
     }
 
-    private func show(_ gains: ChannelGains) {
-        // Task 6 makes this per display; for now every display gets the same gains.
-        output.apply(Dictionary(uniqueKeysWithValues: output.displays.map { ($0.key, gains) }))
-        shownGains = gains
+    private func show(_ plan: [DisplayKey: ChannelGains]) {
+        output.apply(plan)
+        shownPlan = plan
     }
 
-    /// Starts a jump from the gains on screen to `target`, replacing a running one.
-    private func animate(to target: ChannelGains) {
-        let from = shownGains ?? .identity
+    /// Starts a jump from the gains on screen to `target`, replacing a running one. Each display fades
+    /// from its own shown gains; a display with none shown yet (new since the last apply) jumps.
+    private func animate(to target: [DisplayKey: ChannelGains]) {
+        var from: [DisplayKey: ChannelGains] = [:]
+        for (key, to) in target {
+            from[key] = shownPlan.map { $0[key] ?? to } ?? .identity
+        }
         guard animationDuration > 0, from != target else {
             cancelAnimation()
             show(target)
@@ -313,10 +403,18 @@ public final class AppModel {
             show(a.to)
             return
         }
-        show(ChannelGains(
-            r: a.from.r + (a.to.r - a.from.r) * t,
-            g: a.from.g + (a.to.g - a.from.g) * t,
-            b: a.from.b + (a.to.b - a.from.b) * t))
+        var frame: [DisplayKey: ChannelGains] = [:]
+        for (key, to) in a.to {
+            guard let from = a.from[key] else {
+                frame[key] = to  // appeared during the jump
+                continue
+            }
+            frame[key] = ChannelGains(
+                r: from.r + (to.r - from.r) * t,
+                g: from.g + (to.g - from.g) * t,
+                b: from.b + (to.b - from.b) * t)
+        }
+        show(frame)
     }
 
     private func cancelAnimation() {

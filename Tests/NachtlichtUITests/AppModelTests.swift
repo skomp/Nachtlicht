@@ -12,10 +12,15 @@ final class FakeOutput: DisplayOutput {
     ]
     var rendererChoices: [DisplayKey: RendererChoice] = [:]
     var plans: [[DisplayKey: ChannelGains]] = []
+    /// `rendererChoices` as they were at each apply.
+    var choicesAtApply: [[DisplayKey: RendererChoice]] = []
     /// The gains sent for display "A", one per apply.
     var applied: [ChannelGains] { plans.compactMap { $0["A"] } }
     var restoreCalls = 0
-    func apply(_ plan: [DisplayKey: ChannelGains]) { plans.append(plan) }
+    func apply(_ plan: [DisplayKey: ChannelGains]) {
+        plans.append(plan)
+        choicesAtApply.append(rendererChoices)
+    }
     func restoreAll() { restoreCalls += 1 }
     var invalidateCalls = 0
     var reloadCalls = 0
@@ -564,6 +569,382 @@ struct AppModelTests {
         model.send(.setAutomatic(false))
         #expect(model.status == .manual)
         #expect(model.displayedAdjustment == model.state.config.manual)
+    }
+
+    // MARK: - M3a: per-display plans, exceptions, shortcuts
+
+    private static let photoshop = AppException(bundleID: "com.adobe.Photoshop", name: "Photoshop")
+
+    private func twoDisplays() -> FakeOutput {
+        let out = FakeOutput()
+        out.displays.append(DisplayInfo(key: "B", id: 2, name: "Fake B", isBuiltIn: false, gammaCapable: true))
+        return out
+    }
+
+    /// Manual mode at 2740 K and brightness 0.63, saved before the model loads it.
+    private func manualModel(_ out: FakeOutput, clock: Box<Date> = Box(AppModelTests.date(12)), directory: URL? = nil)
+        throws -> AppModel
+    {
+        let store = ConfigStore(directory: directory ?? tempDir())
+        var config = NachtlichtConfig.defaults
+        config.automatic = false
+        config.manual = DisplayAdjustment(kelvin: 2740, deepRed: 0, brightness: 0.63)
+        try store.save(config)
+        return AppModel(
+            store: store, output: out, clock: { clock.value }, calendar: Self.berlinCal, startDisabled: false,
+            animationDuration: 0.6)
+    }
+
+    private func expectedPlan(_ model: AppModel, _ out: FakeOutput, at t: Date) -> [DisplayKey: ChannelGains] {
+        Dictionary(uniqueKeysWithValues: out.displays.map {
+            ($0.key, model.state.effectiveGains(for: $0.key, at: t, calendar: Self.berlinCal))
+        })
+    }
+
+    /// Review Focus 2: the profile changes while an exception app is in front; leaving it fades in the
+    /// current profile, not the one that was active when the app came to the front.
+    @Test func exceptionFadesBackToCurrentProfile() throws {
+        let clock = Box(Self.date(15))
+        let out = twoDisplays()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        // The default day profile is identity; give it a tint so that every step is visible.
+        var daySettings = model.state.config.schedule.day
+        daySettings.adjustment = DisplayAdjustment(kelvin: 5230, deepRed: 0, brightness: 0.83)
+        model.send(.setProfile(.day, daySettings))
+        let day = gains(for: daySettings.adjustment, floor: model.state.config.safetyFloor)
+        #expect(day != .identity)
+        #expect(out.plans.last == ["A": day, "B": day])
+        model.send(.addException(Self.photoshop))
+        model.send(.frontmostAppChanged(Self.photoshop.bundleID))
+        #expect(model.isAnimating)  // entering an exception is a jump
+        model.stepAnimation(now: 101)
+        #expect(out.plans.last == ["A": .identity, "B": .identity])
+        #expect(model.status == .exception(appName: "Photoshop"))
+
+        clock.value = Self.date(23, 10)  // night, after the fade
+        model.send(.evaluate)
+        #expect(out.plans.last == ["A": .identity, "B": .identity])
+        #expect(target(model, clock.value).activeProfile == .night)
+
+        model.frameClock = { 200 }
+        model.send(.frontmostAppChanged("com.apple.finder"))
+        #expect(model.isAnimating)
+        let night = gains(for: model.state.config.schedule.night.adjustment, floor: model.state.config.safetyFloor)
+        model.stepAnimation(now: 200.3)
+        let half = ChannelGains(r: (1 + night.r) / 2, g: (1 + night.g) / 2, b: (1 + night.b) / 2)
+        #expect(close(out.plans.last!["A"]!, half, 1e-6))
+        #expect(close(out.plans.last!["B"]!, half, 1e-6))
+        model.stepAnimation(now: 200.7)
+        #expect(out.plans.last == ["A": night, "B": night])
+        #expect(night != day)
+        #expect(!model.isAnimating)
+    }
+
+    /// Review Focus 1: a display's own settings come back with it; the other display does not jump.
+    @Test func replugRestoresOwnSettings() throws {
+        let dir = tempDir()
+        let out = twoDisplays()
+        let model = try manualModel(out, directory: dir)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setSyncDisplays(false))
+        model.send(.selectDisplay("B"))
+        model.send(.setKelvin(2740.5))
+        model.send(.setBrightness(0.47))
+        let floor = model.state.config.safetyFloor
+        let a = gains(for: DisplayAdjustment(kelvin: 2740, deepRed: 0, brightness: 0.63), floor: floor)
+        let b = gains(for: DisplayAdjustment(kelvin: 2740.5, deepRed: 0, brightness: 0.47), floor: floor)
+        #expect(out.plans.last == ["A": a, "B": b])
+
+        let removed = out.displays.removeLast()
+        var plansBefore = out.plans.count
+        model.handle(.displaysChanged)
+        #expect(out.plans.count == plansBefore + 1)  // immediate, no frames
+        #expect(out.plans.last == ["A": a])
+        #expect(!model.isAnimating)
+        #expect(model.state.config.displays["B"]?.override?.adjustment.kelvin == 2740.5)
+
+        out.displays.append(removed)
+        plansBefore = out.plans.count
+        model.handle(.displaysChanged)
+        #expect(out.plans.count == plansBefore + 1)
+        #expect(out.plans.last == ["A": a, "B": b])
+        #expect(!model.isAnimating)
+        #expect(out.plans.allSatisfy { $0["A"] == a })  // A never jumped
+        #expect(model.state.config.displays["A"]?.name == "Fake A")  // remembered through the reducer
+        #expect(model.state.config.displays["B"]?.name == "Fake B")
+    }
+
+    /// The M2 save rule holds for remembered displays: only a changed config is saved.
+    @Test func rememberDisplaySavesOnlyWhenChanged() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.start()
+        #expect(model.state.config.displays.isEmpty)  // start remembers nothing, so an M2 file is not rewritten
+        model.handle(.displaysChanged)
+        #expect(model.saveIsPending)
+        model.flushPendingSave()
+        model.handle(.displaysChanged)
+        #expect(!model.saveIsPending)
+        out.displays[1].name = "Renamed B"
+        model.handle(.displaysChanged)
+        #expect(model.saveIsPending)
+        #expect(model.state.config.displays["B"]?.name == "Renamed B")
+    }
+
+    @Test func excludedDisplayIdentity() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        let tinted = gains(for: model.state.config.manual, floor: model.state.config.safetyFloor)
+        #expect(out.plans.last == ["A": tinted, "B": tinted])
+        let before = out.plans.count
+        model.send(.setDisplayExcluded("B", true))
+        #expect(out.plans.count == before + 1)  // not animated
+        #expect(!model.isAnimating)
+        #expect(out.plans.last == ["A": tinted, "B": .identity])
+        model.send(.setDisplayExcluded("B", false))
+        #expect(out.plans.last == ["A": tinted, "B": tinted])
+    }
+
+    @Test func perDisplayPlanApplied() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setSyncDisplays(false))
+        model.send(.selectDisplay("A"))
+        let before = out.plans.count
+        model.send(.setDeepRed(0.37))
+        #expect(out.plans.count == before + 1)
+        #expect(!model.isAnimating)
+        let floor = model.state.config.safetyFloor
+        let a = gains(for: DisplayAdjustment(kelvin: 2740, deepRed: 0.37, brightness: 0.63), floor: floor)
+        let b = gains(for: model.state.config.manual, floor: floor)
+        #expect(a != b)
+        #expect(out.plans.last == ["A": a, "B": b])
+        #expect(out.plans.last == expectedPlan(model, out, at: Self.date(12)))
+        #expect(model.plan(at: Self.date(12)) == ["A": a, "B": b])
+        // Sync on again: the per-display override is dropped and both show the manual value.
+        model.send(.setSyncDisplays(true))
+        #expect(out.plans.last == ["A": b, "B": b])
+    }
+
+    @Test func stepAnimates() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        let from = out.plans.last!["A"]!
+        let steps: [(AppEvent, (AppModel) -> Bool)] = [
+            (.stepWarmer, { $0.state.config.manual.kelvin < 2740 }),
+            (.stepCooler, { $0.state.config.manual.kelvin > 2739.9 }),
+            (.stepDimmer, { abs($0.state.config.manual.brightness - 0.58) < 1e-9 }),
+            (.stepBrighter, { abs($0.state.config.manual.brightness - 0.63) < 1e-9 }),
+            (.toggleDeepRed, { $0.state.config.manual.deepRed == 1 }),
+        ]
+        for (event, check) in steps {
+            let shown = out.plans.last!["A"]!
+            model.send(event)
+            #expect(check(model), "\(event)")
+            #expect(model.isAnimating, "\(event)")
+            let to = model.state.effectiveGains(for: "A", at: Self.date(12), calendar: Self.berlinCal)
+            model.stepAnimation(now: 100.3)
+            let mid = ChannelGains(r: (shown.r + to.r) / 2, g: (shown.g + to.g) / 2, b: (shown.b + to.b) / 2)
+            #expect(close(out.plans.last!["A"]!, mid, 1e-6), "\(event)")
+            #expect(out.plans.last!["A"] == out.plans.last!["B"])
+            model.stepAnimation(now: 100.7)
+            #expect(out.plans.last == ["A": to, "B": to], "\(event)")
+            #expect(!model.isAnimating)
+        }
+        #expect(out.plans.last!["A"] != from)
+    }
+
+    /// Switching between apps that are not exceptions changes no gains and does not cut a jump short.
+    @Test func frontmostChangeWithoutExceptionChangeFollowsAnimation() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.disable(.indefinitely))
+        #expect(model.isAnimating)
+        model.stepAnimation(now: 100.3)
+        let mid = out.plans.last!
+        let count = out.plans.count
+        model.send(.frontmostAppChanged("com.apple.finder"))
+        model.send(.frontmostAppChanged("com.apple.Safari"))
+        #expect(model.isAnimating)
+        #expect(out.plans.count == count)
+        #expect(out.plans.last == mid)
+        model.stepAnimation(now: 100.7)
+        #expect(out.plans.last == ["A": .identity, "B": .identity])
+    }
+
+    @Test func exceptionListEditsApplyImmediately() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        let tinted = out.plans.last!
+        model.send(.frontmostAppChanged(Self.photoshop.bundleID))
+        #expect(!model.isAnimating)
+        model.send(.addException(Self.photoshop))
+        #expect(!model.isAnimating)
+        #expect(out.plans.last == ["A": .identity, "B": .identity])
+        model.send(.removeException(bundleID: Self.photoshop.bundleID))
+        #expect(!model.isAnimating)
+        #expect(out.plans.last == tinted)
+    }
+
+    @Test func selectDisplayDoesNotAnimate() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setSyncDisplays(false))
+        let count = out.plans.count
+        model.send(.selectDisplay("B"))
+        #expect(!model.isAnimating)
+        #expect(out.plans.count == count + 1)
+        #expect(model.state.selectedDisplay == "B")
+    }
+
+    /// A display that appears during a jump gets its target at once; one that disappears is dropped.
+    @Test func keyAppearingOrDisappearingMidAnimationJumps() throws {
+        let clock = Box(Self.date(22, 22, 30))  // in the night fade, so evaluate retargets
+        let out = twoDisplays()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.disable(.indefinitely))
+        model.stepAnimation(now: 101)
+        model.send(.enable)
+        model.stepAnimation(now: 100.3)
+        out.displays.removeLast()
+        out.displays.append(DisplayInfo(key: "C", id: 3, name: "Fake C", isBuiltIn: false, gammaCapable: true))
+        clock.value = Self.date(22, 22, 45)
+        model.send(.evaluate)
+        #expect(model.isAnimating)
+        model.stepAnimation(now: 100.45)
+        let frame = out.plans.last!
+        #expect(Set(frame.keys) == ["A", "C"])
+        let target = expectedPlan(model, out, at: clock.value)
+        #expect(frame["C"] == target["C"])  // jumped
+        #expect(frame["A"] != target["A"])  // still fading
+        model.stepAnimation(now: 100.7)
+        #expect(out.plans.last == target)
+    }
+
+    @Test func emergencyResetRestoresAllAndNextJumpStartsFromIdentityEverywhere() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.stepWarmer)
+        #expect(model.isAnimating)
+        model.send(.emergencyReset)
+        #expect(!model.isAnimating)
+        #expect(out.restoreCalls == 1)
+        model.send(.enable)
+        #expect(model.isAnimating)
+        #expect(out.plans.last == ["A": .identity, "B": .identity])
+    }
+
+    @Test func rendererChoicesReachOutputBeforeApply() throws {
+        let dir = tempDir()
+        let store = ConfigStore(directory: dir)
+        var config = NachtlichtConfig.defaults
+        config.displays["B"] = DisplaySettings(name: "Fake B", renderer: .overlay)
+        try store.save(config)
+        let out = twoDisplays()
+        let model = AppModel(store: store, output: out, startDisabled: false, animationDuration: 0)
+        model.start()
+        #expect(out.choicesAtApply.first?["B"] == .overlay)
+        model.send(.setDisplayRenderer("A", .gamma))
+        #expect(out.choicesAtApply.last?["A"] == .gamma)
+        #expect(out.choicesAtApply.last?["B"] == .overlay)
+        model.send(.setDisplayRenderer("B", .automatic))
+        #expect(out.choicesAtApply.last?["B"] ?? .automatic == .automatic)
+    }
+
+    @Test func shortcutActionsMapToEvents() {
+        func name(_ e: AppEvent) -> String { String(describing: e) }
+        #expect(name(AppModel.event(for: .emergencyReset, disabledNow: false)) == name(.emergencyReset))
+        #expect(name(AppModel.event(for: .emergencyReset, disabledNow: true)) == name(.emergencyReset))
+        #expect(name(AppModel.event(for: .toggleDisable, disabledNow: false)) == name(.disable(.indefinitely)))
+        #expect(name(AppModel.event(for: .toggleDisable, disabledNow: true)) == name(.enable))
+        #expect(name(AppModel.event(for: .warmer, disabledNow: false)) == name(.stepWarmer))
+        #expect(name(AppModel.event(for: .cooler, disabledNow: false)) == name(.stepCooler))
+        #expect(name(AppModel.event(for: .brighter, disabledNow: false)) == name(.stepBrighter))
+        #expect(name(AppModel.event(for: .dimmer, disabledNow: false)) == name(.stepDimmer))
+        #expect(name(AppModel.event(for: .toggleDeepRed, disabledNow: false)) == name(.toggleDeepRed))
+    }
+
+    @Test func shortcutTogglesDisable() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.start()
+        model.handleShortcut(.toggleDisable)
+        #expect(model.state.config.disabledIndefinitely)
+        model.handleShortcut(.toggleDisable)
+        #expect(!model.isDisabledNow)
+        model.handleShortcut(.emergencyReset)
+        #expect(out.restoreCalls == 1)
+    }
+
+    @Test func reRegistersOnlyWhenShortcutsChange() throws {
+        let model = try manualModel(twoDisplays())
+        #expect(!model.hotKeyRegistered)  // M1: nothing attempted
+        let calls = Box<[[ShortcutAction: KeyCombo]]>([])
+        let result = Box(AppModel.ShortcutRegistration(failed: [.warmer], emergencyFellBack: false))
+        model.shortcutRegistrar = { bindings in
+            calls.value.append(bindings)
+            return result.value
+        }
+        model.registerShortcuts()
+        model.start()
+        #expect(model.hotKeyAttempted)
+        #expect(model.hotKeyRegistered)
+        #expect(model.shortcutFailures == [.warmer])
+        #expect(calls.value == [Shortcuts.defaults])
+
+        let k = KeyCombo(keyCode: 0x28, modifiers: KeyCombo.controlKey | KeyCombo.optionKey | KeyCombo.cmdKey)
+        let changed = Box(false)
+        withObservationTracking {
+            _ = model.shortcutFailures
+            _ = model.emergencyFellBack
+        } onChange: { changed.value = true }
+        result.value = AppModel.ShortcutRegistration(failed: [.emergencyReset], emergencyFellBack: true)
+        model.send(.setShortcut(.warmer, k))
+        #expect(calls.value.count == 2)
+        #expect(calls.value.last?[.warmer] == k)
+        #expect(changed.value)  // observable, so Settings refreshes
+        #expect(model.shortcutFailures == [.emergencyReset])
+        #expect(model.emergencyFellBack)
+        #expect(!model.hotKeyRegistered)
+
+        model.send(.setShortcut(.warmer, k))  // unchanged
+        model.send(.setShortcut(.emergencyReset, nil))  // refused by the reducer
+        model.send(.setKelvin(3100))
+        #expect(calls.value.count == 2)
+
+        model.resetAllSettings()  // back to the default bindings
+        #expect(calls.value.count == 3)
+        #expect(calls.value.last == Shortcuts.defaults)
+    }
+
+    /// The frontmost-app observer reports synchronously inside its init, before `start()`.
+    @Test func eventsBeforeStartApplyNothing() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.send(.frontmostAppChanged("com.apple.finder"))
+        #expect(out.plans.isEmpty)
+        #expect(model.armedEvaluationTimers == 0)
+        model.start()
+        #expect(out.plans.count == 1)
     }
 }
 
