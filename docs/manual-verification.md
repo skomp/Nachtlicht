@@ -35,8 +35,30 @@ Settings file (sandboxed standard build):
 `~/Library/Containers/local.nachtlicht.app/Data/Library/Application Support/Nachtlicht/config.json`
 (unsandboxed: `~/Library/Application Support/Nachtlicht/config.json`).
 
-### Known limitation in M1
+## M2: automation
 
-The app does not yet re-apply the tint after sleep/wake or display changes
-(planned for M2). If the tint disappears after waking, toggle Disable and
-Enable.
+Setup: build the M2 app and install it over M1 only after the M1 checks are
+done. Turn Night Shift off and quit f.lux first. The emergency reset is still
+**⌃⌥⌘0**.
+
+Defaults used below: Morning starts at wake time (07:00) with a 30 min fade;
+Day at sunrise, 60 min; Evening at sunset, 60 min; Night at bedtime 23:00 − 60
+min = 22:00, 45 min. Without a location, or in polar day or night, sunrise is
+07:00 and sunset is 19:00. A fade starts at its anchor.
+
+| # | Done | Check | Expected | Result / date |
+|---|------|-------|----------|---------------|
+| 16 | [ ] | First launch of M2 over the M1 config | Manual mode with the previous values. `config.json` shows `schemaVersion` 2 only after the first change | |
+| 17 | [ ] | Switch Automatic on | The current profile is applied with a short fade | |
+| 18 | [ ] | Set the location by hand | Sunrise and sunset captions are plausible | |
+| 19 | [ ] | Press "Use current location" | Permission prompt, then the coordinates are filled in | |
+| 19b | [ ] | Rebuild and reinstall, press "Use current location" again | macOS may ask for location permission again (ad-hoc signing); this is expected | |
+| 20 | [ ] | Set Evening to a Time anchor 2 min from now, transition 10 min or more | Smooth fade, no visible steps. Note: the fade steps every 15 s without animation, so very short fades (under 10 min) may step visibly | |
+| 21 | [ ] | Move a slider while Automatic is on | Status reads "Manual until …" (the override ends when the next profile's fade has finished, after 1 h or after 3 h, as set in General settings; no snap back to the previous profile). "Resume schedule" returns to the schedule with a fade | |
+| 22 | [ ] | Sleep the Mac for 1 minute, then wake | The tint is present right after wake | |
+| 23 | [ ] | Lock and unlock | The tint is present | |
+| 24 | [ ] | Warm tint on: connect or disconnect a display, or change the resolution | The tint stays and does not get stronger | |
+| 25 | [ ] | Change the time zone in System Settings | The profile updates | |
+| 26 | [ ] | In summer with a location set, open Settings | Morning shows "Skipped today (…)". The screen goes from Night straight to Day at wake time | |
+| 27 | [ ] | Launch at login on, log out and in | The app starts with the right profile | |
+| 28 | [ ] | Stable period, Activity Monitor | CPU 0.0 % and no steady wake-ups. Inside a transition the timer fires only every 15 s ("Idle Wake Ups") | |

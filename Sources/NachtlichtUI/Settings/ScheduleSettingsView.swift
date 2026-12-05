@@ -1,0 +1,220 @@
+import NachtlichtCore
+import SwiftUI
+
+/// The anchor types the picker offers.
+enum AnchorChoice: String, CaseIterable, Hashable {
+    case sunrise, sunset, time, bedtime, wake
+
+    var title: String {
+        switch self {
+        case .sunrise: "Sunrise"
+        case .sunset: "Sunset"
+        case .time: "Time"
+        case .bedtime: "Bedtime"
+        case .wake: "Wake time"
+        }
+    }
+
+    init(_ anchor: NachtlichtCore.Anchor) {
+        switch anchor {
+        case .sunrise: self = .sunrise
+        case .sunset: self = .sunset
+        case .clock: self = .time
+        case .bedtime: self = .bedtime
+        case .wake: self = .wake
+        }
+    }
+}
+
+extension NachtlichtCore.Anchor {
+    /// The offset in minutes, or nil for a fixed time.
+    var offsetMinutes: Int? {
+        switch self {
+        case .sunrise(let o), .sunset(let o), .bedtime(let o), .wake(let o): o
+        case .clock: nil
+        }
+    }
+}
+
+/// The anchor after the picker changes to `choice`. A type with an offset keeps the current offset
+/// (0 when coming from Time). Time starts at `resolvedStart`, rounded to 5 minutes.
+func anchor(switchingTo choice: AnchorChoice, from current: NachtlichtCore.Anchor, resolvedStart: Date?, calendar: Calendar) -> NachtlichtCore.Anchor {
+    let offset = current.offsetMinutes ?? 0
+    switch choice {
+    case .sunrise: return .sunrise(offsetMinutes: offset)
+    case .sunset: return .sunset(offsetMinutes: offset)
+    case .bedtime: return .bedtime(offsetMinutes: offset)
+    case .wake: return .wake(offsetMinutes: offset)
+    case .time:
+        if case .clock = current { return current }
+        guard let resolvedStart else { return .clock(TimeOfDay(hour: 12, minute: 0)) }
+        let c = calendar.dateComponents([.hour, .minute], from: resolvedStart)
+        let total = min(((c.hour ?? 0) * 60 + (c.minute ?? 0) + 2) / 5 * 5, 23 * 60 + 55)
+        return .clock(TimeOfDay(hour: total / 60, minute: total % 60))
+    }
+}
+
+struct ScheduleSettingsView: View {
+    let model: AppModel
+    @Environment(\.locale) private var locale
+
+    private var schedule: ScheduleConfig { model.state.config.schedule }
+
+    var body: some View {
+        let now = max(model.lastEvaluated, model.clock())  // reads lastEvaluated so "today" refreshes
+        let starts = Schedule.profileStarts(on: now, schedule: schedule, calendar: model.calendar)
+        Form {
+            Section {
+                DatePicker(
+                    "Bedtime",
+                    selection: timeBinding(get: { schedule.bedtime }, set: { model.send(.setBedtime($0)) }),
+                    displayedComponents: .hourAndMinute
+                )
+                .accessibilityLabel("Bedtime")
+                DatePicker(
+                    "Wake time",
+                    selection: timeBinding(get: { schedule.wake }, set: { model.send(.setWake($0)) }),
+                    displayedComponents: .hourAndMinute
+                )
+                .accessibilityLabel("Wake time")
+            }
+            ForEach(ProfileKind.allCases, id: \.self) { kind in
+                profileSection(kind, starts: starts, now: now)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func profileSection(_ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date) -> some View {
+        let settings = schedule[kind]
+        let resolved = starts.first { $0.kind == kind }?.start
+        Section(kind.title) {
+            Picker(
+                "Starts at",
+                selection: Binding(
+                    get: { AnchorChoice(settings.start) },
+                    set: { choice in
+                        var new = settings
+                        new.start = anchor(
+                            switchingTo: choice, from: settings.start, resolvedStart: resolved, calendar: model.calendar)
+                        model.send(.setProfile(kind, new))
+                    })
+            ) {
+                ForEach(AnchorChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .accessibilityLabel("\(kind.title) start anchor")
+
+            if let offset = settings.start.offsetMinutes {
+                Stepper(
+                    "Offset: \(offset) min",
+                    value: Binding(
+                        get: { min(max(offset, -180), 180) },
+                        set: { v in
+                            var new = settings
+                            new.start = withOffset(settings.start, v)
+                            model.send(.setProfile(kind, new))
+                        }),
+                    in: -180...180, step: 5
+                )
+                .accessibilityLabel("\(kind.title) offset")
+                .accessibilityValue("\(offset) minutes")
+            } else if case .clock(let time) = settings.start {
+                DatePicker(
+                    "Time",
+                    selection: timeBinding(
+                        get: { time },
+                        set: { t in
+                            var new = settings
+                            new.start = .clock(t)
+                            model.send(.setProfile(kind, new))
+                        }),
+                    displayedComponents: .hourAndMinute
+                )
+                .accessibilityLabel("\(kind.title) start time")
+            }
+
+            Text(startCaption(for: kind, starts: starts, on: now, calendar: model.calendar, locale: locale))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Stepper(
+                "Transition: \(settings.transitionMinutes) min",
+                value: Binding(
+                    get: { settings.transitionMinutes },
+                    set: { v in
+                        var new = settings
+                        new.transitionMinutes = v
+                        model.send(.setProfile(kind, new))
+                    }),
+                in: 0...240, step: 5
+            )
+            .accessibilityLabel("\(kind.title) transition")
+            .accessibilityValue("\(settings.transitionMinutes) minutes")
+
+            slider(
+                "Temperature: \(Int(settings.adjustment.kelvin.rounded())) K", label: "\(kind.title) temperature",
+                value: settings.adjustment.kelvin, range: 500...6500
+            ) { v in
+                var new = settings
+                new.adjustment.kelvin = v
+                model.send(.setProfile(kind, new))
+            }
+            slider(
+                "Brightness: \(percent(settings.adjustment.brightness))", label: "\(kind.title) brightness",
+                value: settings.adjustment.brightness, range: 0...1
+            ) { v in
+                var new = settings
+                new.adjustment.brightness = v
+                model.send(.setProfile(kind, new))
+            }
+            slider(
+                "Deep red: \(percent(settings.adjustment.deepRed))", label: "\(kind.title) deep red",
+                value: settings.adjustment.deepRed, range: 0...1
+            ) { v in
+                var new = settings
+                new.adjustment.deepRed = v
+                model.send(.setProfile(kind, new))
+            }
+        }
+    }
+
+    private func slider(
+        _ title: String, label: String, value: Double, range: ClosedRange<Double>,
+        set: @escaping @MainActor (Double) -> Void
+    ) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            Slider(value: Binding(get: { value }, set: set), in: range) { Text(label) }
+                .accessibilityLabel(label)
+                .accessibilityValue(title)
+        }
+    }
+
+    private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
+
+    private func withOffset(_ anchor: NachtlichtCore.Anchor, _ v: Int) -> NachtlichtCore.Anchor {
+        switch anchor {
+        case .sunrise: .sunrise(offsetMinutes: v)
+        case .sunset: .sunset(offsetMinutes: v)
+        case .bedtime: .bedtime(offsetMinutes: v)
+        case .wake: .wake(offsetMinutes: v)
+        case .clock: anchor
+        }
+    }
+
+    /// A DatePicker binding for a time of day, shown on today's date in the model's calendar.
+    private func timeBinding(get: @escaping () -> TimeOfDay, set: @escaping (TimeOfDay) -> Void) -> Binding<Date> {
+        let calendar = model.calendar
+        let day = calendar.startOfDay(for: model.clock())
+        return Binding(
+            get: {
+                let t = get()
+                return calendar.date(bySettingHour: t.hour, minute: t.minute, second: 0, of: day) ?? day
+            },
+            set: { date in
+                let c = calendar.dateComponents([.hour, .minute], from: date)
+                set(TimeOfDay(hour: c.hour ?? 0, minute: c.minute ?? 0))
+            })
+    }
+}

@@ -29,6 +29,50 @@ Run the tests with `swift test`.
 - The safety floor defaults to 3 % and can be set from 1 % to 20 %.
 - Holding Shift while launching starts Nachtlicht disabled (this is saved).
 
+### Schedule
+
+Switch Automatic on to follow a daily schedule of four profiles. Each profile
+has its own temperature, brightness and deep red, a start and a fade time. A
+fade starts at its anchor and runs over the profile's fade time, as in f.lux.
+Defaults:
+
+| Profile | Starts at | Fade |
+|---------|-----------|------|
+| Morning | wake time (07:00) | 30 min |
+| Day | sunrise | 60 min |
+| Evening | sunset | 60 min |
+| Night | bedtime 23:00 − 60 min = 22:00 | 45 min |
+
+Anchors can be sunrise, sunset, a clock time, bedtime or wake, each with an
+offset. Without a location, or in polar day or night, sunrise is 07:00 and
+sunset is 19:00. A profile is skipped on a day when its start is at or after
+the next profile's start (for example Morning in summer, when sunrise comes
+before wake time); Settings then shows "Skipped today (…)". The rules are in
+`docs/decisions/0002-schedule-semantics.md`.
+
+### Manual overrides
+
+While Automatic is on, moving a slider creates a manual override ("Manual
+until …"). It lasts until the next profile, 1 h, 3 h, or until you press
+"Resume schedule"; General settings chooses which. "Until the next profile"
+means until the next profile's fade has finished, so the screen never jumps
+back to the profile it is leaving. Switching Automatic off returns to Manual
+mode.
+
+### Location and privacy
+
+Location is optional. Enter it by hand or press "Use current location". It is
+used only to compute sunrise and sunset on the Mac. Coordinates are rounded to
+2 decimals (about 1 km). Nothing leaves the Mac, and the app has no network
+access. Ad-hoc signing may make macOS ask for location permission again after
+each rebuild.
+
+### Launch at login
+
+Turn on "Launch at login" in General settings. The app then starts with the
+right profile after you log in. The tint is re-applied after sleep, wake,
+unlock, display changes and time zone changes.
+
 ### Emergency reset: ⌃⌥⌘0
 
 Press Control-Option-Command-0 to restore the display at once. This also
@@ -50,10 +94,8 @@ are used; the next save overwrites `config.json`.
 Turn Night Shift off and quit f.lux while using Nachtlicht. They also change
 the display's colour and will fight with it.
 
-## Known limitations (M1)
+## Known limitations
 
-- No re-apply after sleep/wake or display changes yet (planned for M2). If the
-  tint vanishes, toggle Disable and Enable.
 - Ad-hoc signed only; the bundle ID prefix `local.nachtlicht` is temporary.
 
 See `docs/manual-verification.md` for the on-device checklist.

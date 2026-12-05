@@ -148,8 +148,9 @@ brightness: 0…1 }` → channel multipliers `(r, g, b)` and a luminance factor.
   call; no Sleep Focus or Health integration).
 - **Anchors:** each profile starts at an anchor, which is one of: sunrise/sunset
   ± offset, fixed clock time, bedtime ± offset, wake time ± offset. Each anchor
-  has a transition duration; the transition *ends* at the anchor (builder may
-  choose centred if clearer — document it).
+  has a transition duration; the transition *starts* at the anchor, as in
+  f.lux (owner decision 2026-12-05: warming begins at sunset and is complete
+  one transition later). Default Day starts at sunrise, Evening at sunset.
 - **Solar:** NOAA sunrise/sunset algorithm, local. Polar day/night falls back to
   fixed times. Location: manual coordinates (default, no permission) or a
   one-shot "Use current location" via Core Location.

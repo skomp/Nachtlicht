@@ -88,8 +88,8 @@ docs/decisions/0002-schedule-semantics.md, docs/manual-verification.md, README.m
 | automatic | true |
 | overrideExpiry | .nextProfileChange |
 | morning | `.wake(offsetMinutes: 0)`, (4500 K, deepRed 0, brightness 0.9), transition 30 |
-| day | `.sunrise(offsetMinutes: 60)`, (6500, 0, 1.0), transition 60 |
-| evening | `.sunset(offsetMinutes: -30)`, (3400, 0, 0.9), transition 60 |
+| day | `.sunrise(offsetMinutes: 0)`, (6500, 0, 1.0), transition 60 |
+| evening | `.sunset(offsetMinutes: 0)`, (3400, 0, 0.9), transition 60 |
 | night | `.bedtime(offsetMinutes: -60)`, (1900, 0, 0.6), transition 45 |
 | bedtime / wake | 23:00 / 07:00 |
 | location | nil |
@@ -146,21 +146,21 @@ docs/decisions/0002-schedule-semantics.md, docs/manual-verification.md, README.m
 1. **Anchors for local day D.** `clock` is that time on D. `sunrise` and `sunset` come from `Solar` and fall back to 07:00 and 19:00 when the location is nil or the place is polar. `wake` is wake time on D. `bedtime` is bedtime on D, or on D+1 if bedtime's time of day is before wake's. Offsets are added after the anchor is resolved. A non-existent local time on a DST day resolves with `.nextTime`.
 2. **Order.** For each day, starts are taken in the order morning, day, evening, night and made monotonic: `s_day = max(s_day, s_morning)`, and so on. Then `s_night = min(s_night, s_morning(D+1))`.
 3. **Collapsing.** A profile whose start equals the next profile's start is dropped for that day. The later profile wins.
-4. **Transitions.** The transition into profile P runs over `[max(s_P − T_P, s_prev), s_P]`, where prev is the previous remaining profile and may come from day D−1. The value is constant between transitions.
-5. **Value.** At time t: before the transition into P begins, the value is prev's. Inside it, the value is `interpolate(prev, P, (t − tStart)/(s_P − tStart))`. A zero-length transition is a step.
-6. **Next update.** Inside a transition, `nextUpdate = min(t + 15 s, s_P)`. Otherwise it is the next transition start, which may be on D+1.
-7. **Status.** `activeProfile` is the last profile whose start ≤ t. `transitioningTo` is P while inside the transition into P. `nextProfile` and `nextTransitionStart` describe the next transition that has not started yet.
+4. **Transitions (owner decision: start at the anchor, like f.lux).** The fade into profile P runs over `[s_P, e_P]` with `e_P = min(s_P + T_P, s_next)`, where next is the following remaining profile (possibly on D+1). The value is constant outside fades.
+5. **Value.** Let P be the last remaining profile with `s_P ≤ t`. If `t < e_P` the value is `interpolate(prev, P, (t − s_P)/(e_P − s_P))`; otherwise it is P's. A zero-length transition is a step at s_P.
+6. **Next update.** Inside a fade, `nextUpdate = min(t + 15 s, e_P)`. Otherwise it is `s_next`, which may be on D+1.
+7. **Status.** Inside the fade into P: `activeProfile = prev`, `transitioningTo = P`. Otherwise `activeProfile = P`, `transitioningTo = nil`. `nextProfile` and `nextTransitionStart` are the next profile with start > t and its start.
 
 - [ ] **Step 1: Failing tests.** Berlin calendar; location Berlin unless noted; defaults unless noted:
   - `winterDayValues`: 2026-12-21 12:00 → day profile (6500 K), no transition. 20:00 → evening (3400 K). 23:30 → night (1900 K, brightness 0.6).
-  - `transitionMidpointInMired`: evening→night transition (start 22:00 = bedtime 23:00 − 60, T 45, so 21:15–22:00), at 21:37:30 → kelvin = 1e6 / ((1e6/3400 + 1e6/1900)/2) ≈ 2437.7 (±0.5); brightness 0.75; `transitioningTo == .night`; `nextUpdate == t + 15 s`.
-  - `summerMorningCollapses` (Review Focus 1): Berlin 2026-06-21. Day's raw start 05:43 is earlier than morning's 07:00, so day is clamped to 07:00 and morning is dropped. At 06:59 the value is night→day mid-transition (never morning), at 07:00 it is 6500 K, and nothing between 05:00 and 08:00 jumps by more than 40 mired across a 15 s step (sample every 15 s).
-  - `noLocationFallback` (Review Focus 3): location nil → the day start is 08:00 (07:00 + 60), and the evening start 18:30.
-  - `polarFallback`: Tromsø 2026-12-21 → the day start is 08:00 local.
+  - `transitionMidpointInMired`: evening→night fade (night start 22:00 = bedtime 23:00 − 60, T 45, so 22:00–22:45), at 22:22:30 → kelvin = 1e6 / ((1e6/3400 + 1e6/1900)/2) ≈ 2437.7 (±0.5); brightness 0.75; `activeProfile == .evening`, `transitioningTo == .night`; `nextUpdate == t + 15 s`.
+  - `summerMorningCollapses` (Review Focus 1): Berlin 2026-06-21. Day's raw start ≈04:43 (sunrise) is earlier than morning's 07:00, so day is clamped to 07:00 and morning is dropped. At 06:59 the value is night's (never morning), at 07:30 it is mid night→day fade, at 08:00 it is 6500 K; between 05:00 and 09:00 no 15 s step changes more than 40 mired.
+  - `noLocationFallback` (Review Focus 3): location nil → day start 07:00 (fallback sunrise; equals wake, so morning collapses), evening start 19:00.
+  - `polarFallback`: Tromsø 2026-12-21 → day start 07:00 local, evening 19:00.
   - `dstSpringForward` and `dstFallBack` (Review Focus 2): sample every 15 min across 2027-03-27 12:00 → 2027-03-29 12:00, and likewise around 2027-10-31. Each profile appears exactly once per local day, and the value never jumps by more than the largest profile difference within one sample, except at real profile starts with transition 0 (none in the defaults).
-  - `timeZoneChange`: location nil; the instant 2026-12-21 22:00 Berlin evaluated with a Berlin calendar → night; with an `America/New_York` calendar (16:00 local) → day.
-  - `bedtimeAfterMidnight`: bedtime 00:30, wake 07:30 → bedtime resolves to D+1 00:30, so the night start is D 23:30. At D 23:00, `transitioningTo == .night` (transition 22:45–23:30); at D 23:45, active night.
-  - `nextUpdateWhenStable`: at 12:00 winter, `nextUpdate == nextTransitionStart` == the evening transition start (15:25 − 60 = 14:25 ±3 min).
+  - `timeZoneChange`: location nil; the instant 2026-12-21 23:00 Berlin with a Berlin calendar → night (fade ended 22:45); with an `America/New_York` calendar (17:00 local) → day.
+  - `bedtimeAfterMidnight`: bedtime 00:30, wake 07:30 → night start D 23:30, fade 23:30–00:15. At D 23:00 active evening, no fade; at D 23:45 `transitioningTo == .night`; at D+1 00:20 active night.
+  - `nextUpdateWhenStable`: at 12:00 winter, `nextUpdate == nextTransitionStart` == evening start = sunset (≈15:55 ±3 min).
   - `interpolateEnds`: t = 0 gives a, t = 1 gives b, t = 1.7 gives b.
 - [ ] **Step 2:** Run `swift test --filter ScheduleTests`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Build keyframes for D−1, D and D+1 and find the segment containing t. Keep it a pure function.
@@ -192,7 +192,7 @@ docs/decisions/0002-schedule-semantics.md, docs/manual-verification.md, README.m
   - `resumeClearsOverride`.
   - `manualModeLikeM1`: setAutomatic(false), then setKelvin 2740 → `config.manual.kelvin == 2740` and no override.
   - `disableBeatsOverride`.
-  - `nextEvaluationInsideTransition`: 21:37:30 → nextEvaluationDate == t + 15 s.
+  - `nextEvaluationInsideTransition`: 22:22:30 → nextEvaluationDate == t + 15 s.
   - `floorStillApplies`: an override with brightness 0 → luminance(effectiveGains) ≈ 0.03.
   - All existing M1 AppState tests are kept, using the new signatures (`automatic = false` where they rely on manual values).
 - [ ] **Step 2:** Run `swift test --filter AppStateTests`. Expected: FAIL.
@@ -249,7 +249,7 @@ There are no automated tests: these wrap system services, and the hard rule forb
   - `displaysChangedReloads`: `handle(.displaysChanged)` → `reloadCalls == 1`, then apply.
   - `toggleAnimates`: animationDuration 0.6, setDeepRed(true) → the first applied gains are not yet the final ones. After running the main run loop for 0.8 s the last gains equal the target, and no animation timer is active afterwards (internal `isAnimating == false`).
   - `sliderDoesNotAnimate`: setKelvin → a single apply of the final value.
-  - `timerArmedForTransition`: at 21:37:30 → `scheduledEvaluation == t + 15 s`; at 12:00 → the evening transition start.
+  - `timerArmedForTransition`: at 22:22:30 → `scheduledEvaluation == t + 15 s`; at 12:00 → the evening start (sunset).
   - Existing M1 model tests are updated to the new init (animationDuration 0) and stay green.
 - [ ] **Step 2:** Run `swift test --filter AppModelTests`. Expected: FAIL.
 - [ ] **Step 3:** Implement. **Step 4:** `swift test` and `swift build` with 0 warnings. **Step 5: Commit** `feat: schedule-driven model with animated jumps and system-event re-apply`.
@@ -264,8 +264,8 @@ There are no automated tests: these wrap system services, and the hard rule forb
 - **Popover:**
   - An "Automatic" toggle (`setAutomatic`).
   - A status line:
-    - `.automatic`: "Day · Evening at 14:25", or "Evening → Night" while transitioning.
-    - `.override`: "Manual until 14:25" plus a "Resume schedule" button; "Manual" with no time for `.never`.
+    - `.automatic`: "Day · Evening at 15:53", or "Evening → Night" while fading.
+    - `.override`: "Manual until 15:53" plus a "Resume schedule" button; "Manual" with no time for `.never`.
     - `.manual`: "Manual".
     - `.disabled`: as in M1.
   - The sliders show `displayedAdjustment`.

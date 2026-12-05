@@ -24,14 +24,22 @@ public struct ConfigStore: Sendable {
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let header = try? decoder.decode(Header.self, from: data),
-              header.schemaVersion <= NachtlichtConfig.currentSchemaVersion,
-              var config = try? decoder.decode(NachtlichtConfig.self, from: data)
-        else {
+        guard let header = try? decoder.decode(Header.self, from: data) else {
+            backUp()
+            return (.defaults, true)
+        }
+        var decoded: NachtlichtConfig?
+        switch header.schemaVersion {
+        case 1: decoded = ConfigMigration.migrate(data: data, fromVersion: 1)
+        case NachtlichtConfig.currentSchemaVersion: decoded = try? decoder.decode(NachtlichtConfig.self, from: data)
+        default: decoded = nil
+        }
+        guard var config = decoded else {
             backUp()
             return (.defaults, true)
         }
         config.safetyFloor = SafetyFloor.clamp(config.safetyFloor)
+        config.overrideExpiry = config.overrideExpiry.sanitized
         return (config, false)
     }
 
