@@ -66,9 +66,9 @@ public struct AppState: Equatable, Sendable {
 
     public mutating func reduce(_ e: AppEvent, now: Date, calendar: Calendar) {
         clearExpiredDisable(now: now)
-        if let until = config.override?.expiresAt, now >= until { config.override = nil }
-        for (key, settings) in config.displays {
-            if let until = settings.override?.expiresAt, now >= until { config.displays[key]?.override = nil }
+        if config.override?.isActive(at: now) == false { config.override = nil }
+        for (key, settings) in config.displays where settings.override?.isActive(at: now) == false {
+            config.displays[key]?.override = nil
         }
         switch e {
         case .setKelvin(let k):
@@ -128,8 +128,9 @@ public struct AppState: Equatable, Sendable {
         case .selectDisplay(let key):
             selectedDisplay = key
         case .setSyncDisplays(let on):
+            // Both ways: on, per-display overrides no longer apply; off, a stale one must not come back.
             config.syncDisplays = on
-            if on { clearDisplayOverrides() }
+            clearDisplayOverrides()
         case .setDisplayExcluded(let key, let excluded):
             editDisplay(key) { $0.excluded = excluded }
         case .setDisplayRenderer(let key, let renderer):
@@ -149,25 +150,27 @@ public struct AppState: Equatable, Sendable {
         case .stepCooler:
             editAdjustment(now: now, calendar: calendar) { $0.kelvin = Self.stepKelvin($0.kelvin, mired: -Shortcuts.warmerStepMired) }
         case .stepBrighter:
-            editAdjustment(now: now, calendar: calendar) { $0.brightness = Self.clampUnit($0.brightness + Shortcuts.brightnessStep) }
+            editAdjustment(now: now, calendar: calendar) { $0.brightness = Self.stepUnit($0.brightness, by: Shortcuts.brightnessStep) }
         case .stepDimmer:
-            editAdjustment(now: now, calendar: calendar) { $0.brightness = Self.clampUnit($0.brightness - Shortcuts.brightnessStep) }
+            editAdjustment(now: now, calendar: calendar) { $0.brightness = Self.stepUnit($0.brightness, by: -Shortcuts.brightnessStep) }
         case .toggleDeepRed:
+            // NaN counts as 0 (NaN > 0 is false), so the toggle turns it on.
             editAdjustment(now: now, calendar: calendar) { $0.deepRed = $0.deepRed > 0 ? 0 : 1 }
         }
     }
 
-    /// `kelvin` moved by `mired` (positive is warmer), clamped to 500…6500.
-    /// A non-finite input (only possible from a hand-edited config) leaves the value as it is.
+    /// `kelvin` moved by `mired` (positive is warmer), clamped to 500…6500. Bad values from a hand-edited
+    /// config are repaired first: non-finite becomes the M1 default 3400 K, out of range is clamped.
     private static func stepKelvin(_ kelvin: Double, mired: Double) -> Double {
-        guard kelvin.isFinite, kelvin > 0 else { return kelvin }
-        let m = 1e6 / kelvin + mired
-        guard m > 0 else { return 6500 }
-        return min(max(1e6 / m, 500), 6500)
+        let start = kelvin.isFinite ? min(max(kelvin, 500), 6500) : NachtlichtConfig.defaults.manual.kelvin
+        // 1e6/6500 ≈ 153.8 mired, so one 25 mired step never makes the mired value ≤ 0.
+        return min(max(1e6 / (1e6 / start + mired), 500), 6500)
     }
 
-    private static func clampUnit(_ v: Double) -> Double {
-        v.isFinite ? min(max(v, 0), 1) : v
+    /// A 0…1 value moved by `delta`, clamped. Non-finite becomes the M1 default brightness 1.0, out of range is clamped first.
+    private static func stepUnit(_ v: Double, by delta: Double) -> Double {
+        let start = v.isFinite ? min(max(v, 0), 1) : NachtlichtConfig.defaults.manual.brightness
+        return min(max(start + delta, 0), 1)
     }
 
     public func isDisabled(at date: Date) -> Bool {
@@ -178,15 +181,13 @@ public struct AppState: Equatable, Sendable {
 
     /// The override in force at `date`, if any (an expired one is ignored even before `reduce` clears it).
     private func activeOverride(at date: Date) -> ManualOverride? {
-        guard let o = config.override else { return nil }
-        if let until = o.expiresAt, date >= until { return nil }
+        guard let o = config.override, o.isActive(at: date) else { return nil }
         return o
     }
 
     /// A display's own override in force at `date`. Only used while sync is off.
     private func activeDisplayOverride(_ key: DisplayKey, at date: Date) -> ManualOverride? {
-        guard !config.syncDisplays, let o = config.displays[key]?.override else { return nil }
-        if let until = o.expiresAt, date >= until { return nil }
+        guard !config.syncDisplays, let o = config.displays[key]?.override, o.isActive(at: date) else { return nil }
         return o
     }
 
@@ -244,7 +245,10 @@ public struct AppState: Equatable, Sendable {
         if let x = activeException { return .exception(appName: x.name) }
         guard config.automatic else { return .manual }
         // With sync off the popover shows the selected display, so its own override is the status.
-        if let key = selectedDisplay, let o = activeDisplayOverride(key, at: date) { return .override(until: o.expiresAt) }
+        // An excluded display is neutral, so its override is not what the user sees.
+        if let key = selectedDisplay, config.displays[key]?.excluded != true, let o = activeDisplayOverride(key, at: date) {
+            return .override(until: o.expiresAt)
+        }
         if let o = activeOverride(at: date) { return .override(until: o.expiresAt) }
         return .automatic(Schedule.target(at: date, schedule: config.schedule, calendar: calendar))
     }
@@ -277,7 +281,9 @@ public struct AppState: Equatable, Sendable {
             // Expired overrides were cleared at the start of `reduce`, so a stored one is active.
             var o = config.displays[key]?.override ?? ManualOverride(
                 adjustment: displayAdjustment(key, at: now, calendar: calendar),
-                expiresAt: config.automatic ? overrideExpiry(now: now, calendar: calendar) : nil)
+                expiresAt: config.automatic
+                    ? overrideExpiry(now: now, target: Schedule.target(at: now, schedule: config.schedule, calendar: calendar))
+                    : nil)
             edit(&o.adjustment)
             editDisplay(key) { $0.override = o }
             return
@@ -292,16 +298,16 @@ public struct AppState: Equatable, Sendable {
             return
         }
         let target = Schedule.target(at: now, schedule: config.schedule, calendar: calendar)
-        var o = ManualOverride(adjustment: target.adjustment, expiresAt: overrideExpiry(now: now, calendar: calendar))
+        var o = ManualOverride(adjustment: target.adjustment, expiresAt: overrideExpiry(now: now, target: target))
         edit(&o.adjustment)
         config.override = o
     }
 
-    /// When an override created at `now` expires under the policy.
-    private func overrideExpiry(now: Date, calendar: Calendar) -> Date? {
+    /// When an override created at `now` expires under the policy; `target` is the schedule at `now`.
+    private func overrideExpiry(now: Date, target: ScheduleTarget) -> Date? {
         switch config.overrideExpiry {
         case .nextProfileChange:
-            return Schedule.target(at: now, schedule: config.schedule, calendar: calendar).nextTransitionEnd
+            return target.nextTransitionEnd
         case .afterMinutes(let n): return now.addingTimeInterval(Double(max(n, 1)) * 60)
         case .never: return nil
         }

@@ -109,7 +109,11 @@ struct AppModelTests {
     @Test func resetAllSettingsRestoresDefaults() {
         let store = tempStore()
         let out = FakeOutput()
-        let model = AppModel(store: store, output: out, startDisabled: false, animationDuration: 0)
+        // A fixed clock outside any fade of the default schedule, so the expected gains do not drift.
+        let noon = Self.date(12, 7)
+        let model = AppModel(
+            store: store, output: out, clock: { noon }, calendar: Self.berlinCal, startDisabled: false,
+            animationDuration: 0)
         model.start()
         model.send(.setKelvin(2700))
         model.send(.setBrightness(0.74))
@@ -117,7 +121,7 @@ struct AppModelTests {
         model.resetAllSettings()
         #expect(model.state.config == .defaults)
         #expect(store.load().config == .defaults)
-        #expect(out.applied.last == AppState(config: .defaults).effectiveGains(at: Date(), calendar: .current))
+        #expect(out.applied.last == AppState(config: .defaults).effectiveGains(at: noon, calendar: Self.berlinCal))
     }
 
     @Test func debouncedSaveFlushes() {

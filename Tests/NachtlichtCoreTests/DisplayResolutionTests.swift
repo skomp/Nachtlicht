@@ -255,4 +255,47 @@ private func scheduled(_ s: AppState, at t: Date) -> DisplayAdjustment {
         #expect(s.config == twoDisplays().config)
         #expect(twoDisplays(.selectDisplay(displayB), .selectDisplay(nil)).selectedDisplay == nil)
     }
+
+    /// A per-display override as loaded from disk while sync is on: ignored for resolution, status and the timer.
+    @Test func staleOverrideIgnoredWhileSynced() {
+        let stale = ManualOverride(
+            adjustment: DisplayAdjustment(kelvin: 2740, deepRed: 0, brightness: 0.37),
+            expiresAt: winterNoon.addingTimeInterval(37 * 60))
+        var cfg = NachtlichtConfig.defaults
+        cfg.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
+        cfg.displays = [displayB: DisplaySettings(name: "LG UltraFine", override: stale)]
+        #expect(cfg.syncDisplays)
+        let s = AppState(config: cfg, selectedDisplay: displayB)
+        let target = Schedule.target(at: winterNoon, schedule: cfg.schedule, calendar: berlin)
+        #expect(s.effectiveAdjustment(for: displayB, at: winterNoon, calendar: berlin) == target.adjustment)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .automatic(target))
+        #expect(s.nextEvaluationDate(after: winterNoon, calendar: berlin) == target.nextUpdate)
+        #expect(target.nextUpdate != stale.expiresAt)
+    }
+
+    /// Any change of the sync setting drops per-display overrides, so stale ones cannot come back.
+    @Test func syncOffClearsStaleOverrides() {
+        var cfg = NachtlichtConfig.defaults
+        cfg.displays = [displayB: DisplaySettings(
+            name: "LG UltraFine",
+            override: ManualOverride(adjustment: DisplayAdjustment(kelvin: 2740, deepRed: 0, brightness: 0.37)))]
+        var s = AppState(config: cfg, selectedDisplay: displayB)
+        s.reduce(.setSyncDisplays(false), now: winterNoon, calendar: berlin)
+        #expect(!s.config.syncDisplays)
+        #expect(s.config.displays[displayB]?.override == nil)
+        #expect(s.config.displays[displayB]?.name == "LG UltraFine")
+        #expect(s.effectiveAdjustment(for: displayB, at: winterNoon, calendar: berlin)
+            == s.effectiveAdjustment(at: winterNoon, calendar: berlin))
+    }
+
+    @Test func excludedSelectedDisplayStatusFallsThrough() {
+        let s = twoDisplays(.setSyncDisplays(false), .selectDisplay(displayB), .setKelvin(2740),
+                            .setDisplayExcluded(displayB, true), at: winterNoon)
+        #expect(s.config.displays[displayB]?.override != nil)
+        let target = Schedule.target(at: winterNoon, schedule: s.config.schedule, calendar: berlin)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .automatic(target))
+        let global = twoDisplays(.setKelvin(2740), .setSyncDisplays(false), .selectDisplay(displayB), .selectDisplay(displayA),
+                                 .setBrightness(0.37), .selectDisplay(displayB), .setDisplayExcluded(displayB, true), at: winterNoon)
+        #expect(global.status(at: winterNoon, calendar: berlin) == .override(until: global.config.override?.expiresAt))
+    }
 }

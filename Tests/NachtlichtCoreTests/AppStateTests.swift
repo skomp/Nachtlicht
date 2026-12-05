@@ -376,4 +376,33 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         let reset = state(.setShortcut(.emergencyReset, combo), .setShortcut(.emergencyReset, nil))
         #expect(reset.config.shortcuts[.emergencyReset] == combo)
     }
+
+    /// Steps repair a hand-edited config: out-of-range values are clamped first, non-finite ones use the M1 defaults.
+    @Test func stepsRepairBadValues() {
+        func manual(_ a: DisplayAdjustment, _ e: AppEvent) -> DisplayAdjustment {
+            var cfg = NachtlichtConfig.defaults
+            cfg.automatic = false
+            cfg.manual = a
+            var s = AppState(config: cfg)
+            s.reduce(e, now: now, calendar: berlin)
+            return s.config.manual
+        }
+        let nanAll = DisplayAdjustment(kelvin: .nan, deepRed: .nan, brightness: .nan)
+        #expect(abs(manual(nanAll, .stepWarmer).kelvin - 1e6 / (1e6 / 3400 + 25)) < 1e-9)
+        #expect(abs(manual(nanAll, .stepCooler).kelvin - 1e6 / (1e6 / 3400 - 25)) < 1e-9)
+        #expect(manual(nanAll, .stepBrighter).brightness == 1)
+        #expect(abs(manual(nanAll, .stepDimmer).brightness - 0.95) < 1e-12)
+        #expect(manual(nanAll, .toggleDeepRed).deepRed == 1)
+        let inf = DisplayAdjustment(kelvin: .infinity, deepRed: 0, brightness: -.infinity)
+        #expect(abs(manual(inf, .stepWarmer).kelvin - 1e6 / (1e6 / 3400 + 25)) < 1e-9)
+        #expect(abs(manual(inf, .stepBrighter).brightness - 1) < 1e-12)
+        let wild = DisplayAdjustment(kelvin: 9100, deepRed: 0, brightness: 1.7)
+        #expect(abs(manual(wild, .stepWarmer).kelvin - 1e6 / (1e6 / 6500 + 25)) < 1e-9)
+        #expect(manual(wild, .stepCooler).kelvin == 6500)
+        #expect(manual(wild, .stepDimmer).brightness == 0.95)
+        let low = DisplayAdjustment(kelvin: -270, deepRed: 0, brightness: -0.4)
+        #expect(manual(low, .stepWarmer).kelvin == 500)
+        #expect(abs(manual(low, .stepCooler).kelvin - 1e6 / (1e6 / 500 - 25)) < 1e-9)
+        #expect(abs(manual(low, .stepBrighter).brightness - 0.05) < 1e-12)
+    }
 }
