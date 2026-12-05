@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Foundation
 import NachtlichtCore
 import NachtlichtPlatform
@@ -40,6 +41,12 @@ public final class AppModel {
 
     /// Registers the given bindings (replacing all earlier ones). `makeLive` sets it; nil in tests.
     @ObservationIgnored var shortcutRegistrar: (([ShortcutAction: KeyCombo]) -> ShortcutRegistration)?
+    /// True while a shortcut recorder is recording: only the emergency reset stays registered.
+    @ObservationIgnored private var shortcutsSuspended = false
+    /// The online displays, refreshed at init, `start()` and after a display change. Observable.
+    public private(set) var onlineDisplays: [DisplayInfo]
+    /// The display that holds the menu bar. `makeLive` sets it; tests never look at NSScreen.
+    @ObservationIgnored var menuBarDisplayID: () -> CGDirectDisplayID? = { nil }
     /// False until `start()`: events before it (the frontmost-app observer reports inside its init)
     /// only update the state.
     @ObservationIgnored private var started = false
@@ -107,6 +114,7 @@ public final class AppModel {
         }
         state = initial
         lastEvaluated = now
+        onlineDisplays = output.displays
         if startDisabled { flushPendingSave(force: true) }
     }
 
@@ -129,12 +137,19 @@ public final class AppModel {
     }
 
     /// The values for the sliders: the effective adjustment (during a fade, the interpolated schedule
-    /// value). While disabled: the values that would apply if enabled.
+    /// value). While disabled: the values that would apply if enabled. With sync off: the selected
+    /// display's adjustment, ignoring disabled, an exception app and exclusion, which is the value its
+    /// slider edits start from.
     public var displayedAdjustment: DisplayAdjustment {
         _ = lastEvaluated  // observe timer refreshes explicitly
         var enabled = state
         enabled.config.disabledUntil = nil
         enabled.config.disabledIndefinitely = false
+        if !state.config.syncDisplays, let key = state.selectedDisplay {
+            enabled.frontmostBundleID = nil
+            enabled.config.displays[key]?.excluded = false
+            if let a = enabled.effectiveAdjustment(for: key, at: clock(), calendar: calendar) { return a }
+        }
         return enabled.effectiveAdjustment(at: clock(), calendar: calendar) ?? state.config.manual
     }
 
@@ -150,6 +165,7 @@ public final class AppModel {
     /// Applies the current state and arms the evaluation timer.
     public func start() {
         started = true
+        refreshOnlineDisplays()
         applyAndSchedule(now: clock(), mode: .immediate)
     }
 
@@ -160,7 +176,9 @@ public final class AppModel {
     public func send(_ event: AppEvent) {
         let now = clock()
         let before = state
+        normalizeSelection()  // slider and step edits go to an online display
         state.reduce(event, now: now, calendar: calendar)
+        normalizeSelection()  // a `selectDisplay` naming an offline display falls back
         if state.config.shortcuts != before.config.shortcuts { registerShortcuts() }
         switch event {
         case .emergencyReset:
@@ -192,7 +210,7 @@ public final class AppModel {
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry, .setSyncDisplays, .setDisplayExcluded,
-            .setDisplayRenderer, .rememberDisplay, .addException, .removeException:
+            .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException:
             applyAndSchedule(now: now, mode: .immediate)
         case .selectDisplay, .setShortcut:
             // No gains change (Ruling M3-10 for selectDisplay): re-apply without cutting a running jump short.
@@ -221,12 +239,33 @@ public final class AppModel {
     }
 
     /// Registers `config.shortcuts` through `shortcutRegistrar` and records the outcome. No-op without one.
+    /// While suspended, only the emergency reset is registered; failures of the others stay as they were.
     func registerShortcuts() {
         guard let registrar = shortcutRegistrar else { return }
-        let result = registrar(state.config.shortcuts)
+        let bindings = shortcutsSuspended
+            ? state.config.shortcuts.filter { $0.key == .emergencyReset } : state.config.shortcuts
+        let result = registrar(bindings)
+        let failed = shortcutsSuspended
+            ? shortcutFailures.subtracting([.emergencyReset]).union(result.failed.intersection([.emergencyReset]))
+            : result.failed
         if !hotKeyAttempted { hotKeyAttempted = true }
-        if shortcutFailures != result.failed { shortcutFailures = result.failed }
+        if shortcutFailures != failed { shortcutFailures = failed }
         if emergencyFellBack != result.emergencyFellBack { emergencyFellBack = result.emergencyFellBack }
+    }
+
+    /// A registered Carbon hotkey takes its combo before the recorder's key monitor sees it. While a
+    /// recorder records, every hotkey but the emergency reset is unregistered. Idempotent.
+    func beginShortcutRecording() {
+        guard !shortcutsSuspended else { return }
+        shortcutsSuspended = true
+        registerShortcuts()
+    }
+
+    /// Restores all hotkeys after a commit or a cancel. Idempotent.
+    func endShortcutRecording() {
+        guard shortcutsSuspended else { return }
+        shortcutsSuspended = false
+        registerShortcuts()
     }
 
     /// Re-applies after a system event. Never animated: the screen may be untinted right now.
@@ -235,6 +274,7 @@ public final class AppModel {
         switch event {
         case .displaysChanged:
             output.reloadDisplays()
+            refreshOnlineDisplays()
             rememberDisplays()
         case .wake, .sessionActive: output.invalidate()
         case .clockChanged: break
@@ -268,6 +308,7 @@ public final class AppModel {
         let model = AppModel(
             store: ConfigStore(directory: directory), output: output,
             calendar: .autoupdatingCurrent, startDisabled: shift)
+        model.menuBarDisplayID = { DisplayRegistry.menuBarDisplayID() }
         let center = HotKeyCenter { [weak model] action in model?.handleShortcut(action) }
         // The registrar owns the centre for the app's lifetime; the centre holds the model weakly.
         model.shortcutRegistrar = { bindings in
@@ -291,6 +332,22 @@ public final class AppModel {
     }
 
     // MARK: Internals
+
+    private func refreshOnlineDisplays() {
+        let displays = output.displays
+        if onlineDisplays != displays { onlineDisplays = displays }
+        normalizeSelection()
+    }
+
+    /// Keeps `selectedDisplay` on an online display: the menu bar display by default, else the first.
+    private func normalizeSelection() {
+        let resolved = resolvedDisplaySelection(selected: state.selectedDisplay, online: onlineDisplays.map(\.key)) {
+            [onlineDisplays, menuBarDisplayID] in
+            guard let id = menuBarDisplayID() else { return nil }
+            return onlineDisplays.first { $0.id == id }?.key
+        }
+        if state.selectedDisplay != resolved { state.selectedDisplay = resolved }
+    }
 
     /// Records every online display's name through the reducer. Saves only if the config changed.
     private func rememberDisplays() {
@@ -462,4 +519,14 @@ public final class AppModel {
             log.error("Saving config failed: \(error.localizedDescription)")
         }
     }
+}
+
+/// The display the popover edits: `selected` while it is online, else the menu bar display, else the
+/// first online display; nil when none is online. `menuBar` is only asked when needed.
+func resolvedDisplaySelection(
+    selected: DisplayKey?, online: [DisplayKey], menuBar: () -> DisplayKey?
+) -> DisplayKey? {
+    if let selected, online.contains(selected) { return selected }
+    if let m = menuBar(), online.contains(m) { return m }
+    return online.first
 }

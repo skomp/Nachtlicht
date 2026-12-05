@@ -37,6 +37,30 @@ private func scheduled(_ s: AppState, at t: Date) -> DisplayAdjustment {
 }
 
 @Suite struct DisplayResolutionTests {
+    @Test func forgetDisplayRemovesOnlyItsSettings() {
+        var s = twoDisplays(
+            .setSyncDisplays(false), .selectDisplay(displayB), .setKelvin(2740),
+            .setDisplayRenderer(displayB, .overlay), .setDisplayExcluded(displayB, true))
+        #expect(s.config.displays[displayB]?.override != nil)
+        s.reduce(.forgetDisplay(displayB), now: lateEvening, calendar: berlin)
+        #expect(s.config.displays[displayB] == nil)
+        #expect(s.config.displays[displayA] == DisplaySettings(name: "Built-in Retina Display"))
+        #expect(s.selectedDisplay == nil)  // the forgotten display is no longer selected
+        // A forgotten display that comes back starts with default settings.
+        #expect(s.effectiveAdjustment(for: displayB, at: lateEvening, calendar: berlin) == scheduled(s, at: lateEvening))
+
+        let before = s
+        s.reduce(.forgetDisplay("4F2A9C3E-0000-4000-8000-000000000017"), now: lateEvening, calendar: berlin)
+        #expect(s == before)  // unknown key: nothing changes
+    }
+
+    @Test func forgetDisplayKeepsAnotherSelection() {
+        var s = twoDisplays(.selectDisplay(displayA))
+        s.reduce(.forgetDisplay(displayB), now: lateEvening, calendar: berlin)
+        #expect(s.selectedDisplay == displayA)
+        #expect(s.config.displays.keys.sorted() == [displayA])
+    }
+
     @Test func exceptionNeutralizesAllDisplays() {
         var s = twoDisplays(.frontmostAppChanged("com.adobe.Photoshop"))
         #expect(s.effectiveAdjustment(for: displayA, at: lateEvening, calendar: berlin) == nil)

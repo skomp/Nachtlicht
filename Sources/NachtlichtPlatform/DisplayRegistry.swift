@@ -50,6 +50,12 @@ public enum DisplayRegistry {
         stableKey(for: id) ?? "id-\(id)"
     }
 
+    /// The display that holds the menu bar (the first `NSScreen`), if any.
+    public static func menuBarDisplayID() -> CGDirectDisplayID? {
+        let number = NSDeviceDescriptionKey("NSScreenNumber")
+        return (NSScreen.screens.first?.deviceDescription[number] as? NSNumber)?.uint32Value
+    }
+
     /// `NSScreen.localizedName` of the screen with this display ID, or a generic name.
     public static func name(for id: CGDirectDisplayID) -> String {
         let number = NSDeviceDescriptionKey("NSScreenNumber")

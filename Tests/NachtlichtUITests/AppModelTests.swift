@@ -1014,6 +1014,106 @@ struct AppModelTests {
         #expect(changed.value)
         #expect(model.hotKeyRegistered)
     }
+
+    // MARK: - M3a Task 7: selected display, recording shortcuts
+
+    /// With sync off the sliders show the selected display's adjustment, the value its edits start from.
+    @Test func displayedAdjustmentFollowsSelectedDisplay() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.start()
+        let manual = model.state.config.manual
+        model.send(.setSyncDisplays(false))
+        model.send(.selectDisplay("B"))
+        model.send(.setKelvin(2810.5))
+        let b = DisplayAdjustment(kelvin: 2810.5, deepRed: 0, brightness: 0.63)
+        #expect(model.displayedAdjustment == b)
+        model.send(.selectDisplay("A"))
+        #expect(model.displayedAdjustment == manual)
+        // Excluded, disabled or paused by an exception: still the value the sliders edit.
+        model.send(.selectDisplay("B"))
+        model.send(.setDisplayExcluded("B", true))
+        #expect(model.displayedAdjustment == b)
+        model.send(.addException(Self.photoshop))
+        model.send(.frontmostAppChanged(Self.photoshop.bundleID))
+        #expect(model.displayedAdjustment == b)
+        model.send(.disable(.indefinitely))
+        #expect(model.displayedAdjustment == b)
+        // Sync on: the global value again.
+        model.send(.setSyncDisplays(true))
+        #expect(model.displayedAdjustment == manual)
+    }
+
+    /// The default selection is the menu bar display. An offline selection falls back to it, else to
+    /// the first online display, so the sliders never edit a display that is not connected.
+    @Test func selectionFallsBackFromOfflineDisplay() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.menuBarDisplayID = { 2 }
+        model.start()
+        #expect(model.state.selectedDisplay == "B")
+        #expect(model.onlineDisplays.map(\.key) == ["A", "B"])
+        model.send(.setSyncDisplays(false))
+        model.send(.setKelvin(2810.5))
+        #expect(model.state.config.displays["B"]?.override?.adjustment.kelvin == 2810.5)
+
+        let removed = out.displays.removeLast()
+        model.handle(.displaysChanged)
+        #expect(model.onlineDisplays.map(\.key) == ["A"])
+        #expect(model.state.selectedDisplay == "A")  // the menu bar display is offline: first online
+        #expect(model.displayedAdjustment == model.state.config.manual)
+        model.send(.setBrightness(0.41))
+        #expect(model.state.config.displays["A"]?.override?.adjustment.brightness == 0.41)
+        #expect(model.state.config.displays["B"]?.override?.adjustment == DisplayAdjustment(kelvin: 2810.5, deepRed: 0, brightness: 0.63))
+
+        model.send(.selectDisplay("B"))  // offline
+        #expect(model.state.selectedDisplay == "A")
+
+        model.send(.forgetDisplay("B"))
+        #expect(model.state.config.displays["B"] == nil)
+        #expect(model.saveIsPending)
+
+        out.displays.append(removed)
+        model.handle(.displaysChanged)
+        #expect(model.state.selectedDisplay == "A")  // an online selection is kept
+    }
+
+    /// Carbon hotkeys see a combo before the recorder does, so recording suspends all but the reset.
+    @Test func recordingSuspendsShortcutsButTheReset() throws {
+        let model = try manualModel(twoDisplays())
+        model.beginShortcutRecording()  // no registrar (tests, M1): nothing happens
+        model.endShortcutRecording()
+        let calls = Box<[[ShortcutAction: KeyCombo]]>([])
+        model.shortcutRegistrar = { bindings in
+            calls.value.append(bindings)
+            return AppModel.ShortcutRegistration(
+                failed: Set(bindings.keys).intersection([.warmer, .emergencyReset]).subtracting([.emergencyReset]),
+                emergencyFellBack: false)
+        }
+        model.registerShortcuts()
+        model.start()
+        #expect(model.shortcutFailures == [.warmer])
+
+        model.beginShortcutRecording()
+        #expect(calls.value.count == 2)
+        #expect(calls.value.last == [.emergencyReset: Shortcuts.defaults[.emergencyReset]!])
+        #expect(model.shortcutFailures == [.warmer])  // not attempted, so still reported
+        model.beginShortcutRecording()
+        #expect(calls.value.count == 2)
+
+        let k = KeyCombo(keyCode: 0x28, modifiers: KeyCombo.controlKey | KeyCombo.cmdKey)
+        model.send(.setShortcut(.cooler, k))  // committed while still recording
+        #expect(calls.value.count == 3)
+        #expect(calls.value.last == [.emergencyReset: Shortcuts.defaults[.emergencyReset]!])
+
+        model.endShortcutRecording()
+        #expect(calls.value.count == 4)
+        var expected = Shortcuts.defaults
+        expected[.cooler] = k
+        #expect(calls.value.last == expected)
+        model.endShortcutRecording()
+        #expect(calls.value.count == 4)
+    }
 }
 
 final class Box<T>: @unchecked Sendable {

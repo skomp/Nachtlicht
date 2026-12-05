@@ -30,6 +30,8 @@ public enum AppEvent: Sendable {
     case setDisplayRenderer(DisplayKey, RendererChoice)
     /// Creates the entry or updates its name; changes nothing else.
     case rememberDisplay(DisplayKey, name: String)
+    /// Drops everything remembered about a display. The UI offers it only for offline displays.
+    case forgetDisplay(DisplayKey)
     /// Ignored if an exception with the same bundle ID exists.
     case addException(AppException)
     case removeException(bundleID: String)
@@ -137,6 +139,9 @@ public struct AppState: Equatable, Sendable {
             editDisplay(key) { $0.renderer = renderer }
         case .rememberDisplay(let key, let name):
             editDisplay(key) { $0.name = name }
+        case .forgetDisplay(let key):
+            config.displays[key] = nil
+            if selectedDisplay == key { selectedDisplay = nil }
         case .addException(let x):
             guard !config.exceptions.contains(where: { $0.bundleID == x.bundleID }) else { return }
             config.exceptions.append(x)
