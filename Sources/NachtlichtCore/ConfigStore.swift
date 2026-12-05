@@ -30,7 +30,7 @@ public struct ConfigStore: Sendable {
         }
         var decoded: NachtlichtConfig?
         switch header.schemaVersion {
-        case 1: decoded = ConfigMigration.migrate(data: data, fromVersion: 1)
+        case 1, 2: decoded = ConfigMigration.migrate(data: data, fromVersion: header.schemaVersion)
         case NachtlichtConfig.currentSchemaVersion: decoded = try? decoder.decode(NachtlichtConfig.self, from: data)
         default: decoded = nil
         }
