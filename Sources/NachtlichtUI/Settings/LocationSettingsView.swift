@@ -19,6 +19,8 @@ struct LocationSettingsView: View {
     @State private var lookingUp = false
     @State private var provider = LocationProvider()
     @State private var lookupTask: Task<Void, Never>?
+    /// Identifies the current lookup; a finished older lookup leaves the state alone.
+    @State private var lookupID: UUID?
     @FocusState private var focused: Field?
 
     private enum Field { case latitude, longitude }
@@ -82,6 +84,7 @@ struct LocationSettingsView: View {
         .onDisappear {
             lookupTask?.cancel()
             lookupTask = nil
+            lookupID = nil
             lookingUp = false
         }
     }
@@ -154,18 +157,28 @@ struct LocationSettingsView: View {
         guard !lookingUp else { return }
         lookingUp = true
         lookupError = nil
+        // A cancelled lookup may finish after a newer one started; the token keeps it from touching
+        // the newer lookup's state.
+        let id = UUID()
+        lookupID = id
         lookupTask = Task { @MainActor in
-            defer { lookingUp = false; lookupTask = nil }
+            defer {
+                if lookupID == id {
+                    lookingUp = false
+                    lookupTask = nil
+                    lookupID = nil
+                }
+            }
             do {
                 let found = try await provider.requestOnce()
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, lookupID == id else { return }
                 validationError = nil
                 model.send(.setLocation(found))
                 syncFields()
             } catch is CancellationError {
                 return
             } catch {
-                lookupError = error.localizedDescription
+                if lookupID == id { lookupError = error.localizedDescription }
             }
         }
     }
