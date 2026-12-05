@@ -186,6 +186,7 @@ struct ScheduleSettingsView: View {
         VStack(alignment: .leading) {
             Text(title)
             Slider(value: Binding(get: { value }, set: set), in: range) { Text(label) }
+                .labelsHidden()
                 .accessibilityLabel(label)
                 .accessibilityValue(title)
         }

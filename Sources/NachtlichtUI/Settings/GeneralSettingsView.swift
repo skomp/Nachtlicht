@@ -93,6 +93,7 @@ struct GeneralSettingsView: View {
                             set: { model.send(.setSafetyFloor($0)) }),
                         in: SafetyFloor.hardMinimum...SafetyFloor.maximum
                     ) { Text("Safety floor") }
+                        .labelsHidden()
                         .accessibilityLabel("Safety floor")
                         .accessibilityValue("\(floorPercent) percent")
                     Text("The screen is never dimmed below this effective luminance.")

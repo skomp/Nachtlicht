@@ -45,11 +45,12 @@ struct PopoverView: View {
             }
 
             VStack(alignment: .leading) {
-                Text("≈ \(Int(manual.kelvin.rounded())) K (nominal)")
+                Text("Temperature ≈ \(Int(manual.kelvin.rounded())) K (nominal)")
                 Slider(
                     value: Binding(get: { manual.kelvin }, set: { model.send(.setKelvin($0)) }),
                     in: 500...6500
                 ) { Text("Color temperature") }
+                    .labelsHidden()
                     .accessibilityLabel("Color temperature")
                     .accessibilityValue("\(Int(manual.kelvin.rounded())) Kelvin, nominal")
             }
@@ -63,6 +64,7 @@ struct PopoverView: View {
                     value: Binding(get: { manual.brightness }, set: { model.send(.setBrightness($0)) }),
                     in: 0...1
                 ) { Text("Brightness") }
+                    .labelsHidden()
                     .accessibilityLabel("Brightness")
                     .accessibilityValue(
                         clamped
@@ -76,6 +78,7 @@ struct PopoverView: View {
                     value: Binding(get: { manual.deepRed }, set: { model.send(.setDeepRed($0)) }),
                     in: 0...1
                 ) { Text("Deep red") }
+                    .labelsHidden()
                     .accessibilityLabel("Deep red")
                     .accessibilityValue(percent(manual.deepRed))
             }
