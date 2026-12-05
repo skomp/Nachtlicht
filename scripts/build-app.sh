@@ -60,7 +60,7 @@ sandbox="${sandbox:-$default_sandbox}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-version="$(git describe --always 2>/dev/null || echo dev)"
+version="$(git describe --tags --always 2>/dev/null || echo dev)"
 
 swift build -c release --product "$product"
 bin_dir="$(swift build -c release --show-bin-path)"
