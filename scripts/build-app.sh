@@ -85,8 +85,17 @@ codesign "${sign_args[@]}" "$app"
 echo "Built $app (version $version, sandbox=$sandbox)"
 
 if [[ "$install" == 1 ]]; then
-    osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
-    sleep 1
+    if pgrep -x "$executable" >/dev/null; then
+        osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
+        for _ in $(seq 1 20); do
+            pgrep -x "$executable" >/dev/null || break
+            sleep 0.5
+        done
+        if pgrep -x "$executable" >/dev/null; then
+            echo "Error: $app_name is still running after 10 s; quit it and retry. /Applications was not touched." >&2
+            exit 1
+        fi
+    fi
     rm -rf "/Applications/$app_name.app"
     cp -R "$app" "/Applications/$app_name.app"
     echo "Installed /Applications/$app_name.app"
