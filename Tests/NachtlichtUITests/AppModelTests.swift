@@ -186,6 +186,30 @@ struct AppModelTests {
         #expect(!model.wakeReapplyPending)
     }
 
+    @Test func wakeReapplyDoesNotCutShortAJump() throws {
+        let clock = Box(Self.date(12))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.handle(.wake)
+        model.send(.setDeepRed(true))  // the user starts a jump inside the 2 s window
+        #expect(model.isAnimating)
+        let target = model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal)
+        model.stepAnimation(now: 100.3)
+        let mid = out.applied.last!
+        let applied = out.applied.count
+        model.performWakeReapply()
+        #expect(out.invalidateCalls == 2)
+        #expect(model.isAnimating)  // the jump continues
+        #expect(out.applied.count == applied)  // no jump to the final value
+        #expect(out.applied.last == mid)
+        #expect(!model.wakeReapplyPending)
+        model.stepAnimation(now: 100.7)
+        #expect(out.applied.last == target)
+        #expect(!model.isAnimating)
+    }
+
     @Test func displaysChangedReloads() throws {
         let clock = Box(Self.date(12))
         let out = FakeOutput()
@@ -231,6 +255,9 @@ struct AppModelTests {
         #expect(out.applied.last == final)
         #expect(!model.isAnimating)
         #expect(out.applied.count - before < 40)  // about 30 fps for 0.6 s, then it stops
+        let settled = out.applied.count
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(out.applied.count == settled)  // no polling once the jump ends
     }
 
     @Test func sliderDoesNotAnimate() {

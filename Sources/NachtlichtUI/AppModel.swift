@@ -58,7 +58,10 @@ public final class AppModel {
 
     private enum StatusCase { case disabled, manual, override, automatic }
 
-    private enum ApplyMode { case immediate, animated, evaluate }
+    /// `immediate`: cancel any jump and show the target. `animated`: jump to the target.
+    /// `evaluate`: jump if the status case changed, else like `followAnimation`.
+    /// `followAnimation`: retarget a running jump, else show the target.
+    private enum ApplyMode { case immediate, animated, evaluate, followAnimation }
 
     /// Applies nothing and installs no hooks: call `start()` once the emergency hotkey is in place.
     public init(
@@ -95,11 +98,15 @@ public final class AppModel {
     }
 
     /// The status at the injected clock, for the popover.
-    public var status: AppStatus { state.status(at: clock(), calendar: calendar) }
+    public var status: AppStatus {
+        _ = lastEvaluated  // observe timer refreshes explicitly
+        return state.status(at: clock(), calendar: calendar)
+    }
 
     /// The values for the sliders: the effective adjustment (during a fade, the interpolated schedule
     /// value). While disabled: the values that would apply if enabled.
     public var displayedAdjustment: DisplayAdjustment {
+        _ = lastEvaluated  // observe timer refreshes explicitly
         var enabled = state
         enabled.config.disabledUntil = nil
         enabled.config.disabledIndefinitely = false
@@ -183,26 +190,29 @@ public final class AppModel {
 
     // MARK: Internals
 
-    private func reevaluateNow() {
+    private func reevaluateNow(mode: ApplyMode = .immediate) {
         let now = clock()
         state.reduce(.evaluate, now: now, calendar: calendar)
         lastEvaluated = now
-        applyAndSchedule(now: now, mode: .immediate)
+        applyAndSchedule(now: now, mode: mode)
     }
 
     /// One delayed re-apply after wake. A later wake replaces a pending one.
     private func scheduleWakeReapply() {
         wakeReapply?.cancel()
         let item = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.wakeReapply = nil
-                self.output.invalidate()
-                self.reevaluateNow()
-            }
+            MainActor.assumeIsolated { self?.performWakeReapply() }
         }
         wakeReapply = item
         DispatchQueue.main.asyncAfter(deadline: .now() + wakeReapplyDelay, execute: item)
+    }
+
+    /// The delayed re-apply after wake. A jump the user started meanwhile is retargeted, not cut short.
+    func performWakeReapply() {
+        wakeReapply?.cancel()
+        wakeReapply = nil
+        output.invalidate()
+        reevaluateNow(mode: .followAnimation)
     }
 
     private func applyAndSchedule(now: Date, mode: ApplyMode) {
@@ -215,9 +225,9 @@ public final class AppModel {
             animate(to: target)
         case .evaluate where caseChanged:
             animate(to: target)
-        case .evaluate where animation != nil:
-            animation?.to = target  // a fade step during a jump: retarget; the next frame follows
-        case .evaluate, .immediate:
+        case .evaluate where animation != nil, .followAnimation where animation != nil:
+            animation?.to = target  // during a jump: retarget; the next frame follows
+        case .evaluate, .followAnimation, .immediate:
             cancelAnimation()
             show(target)
         }
