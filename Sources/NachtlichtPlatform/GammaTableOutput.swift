@@ -54,13 +54,9 @@ public final class GammaTableOutput: DisplayOutput {
                 if let base = readBase(id) { bases[id] = base }
             }
         }
-        var seen = Set<DisplayKey>()
+        let keys = DisplayRegistry.assignKeys(ids.map { ($0, DisplayRegistry.stableKey(for: $0)) })
         displays = ids.map { id in
-            var key = DisplayRegistry.key(for: id)
-            if !seen.insert(key).inserted {
-                key = "id-\(id)"  // duplicate UUID: keep keys unique
-                seen.insert(key)
-            }
+            let key = keys[id] ?? "id-\(id)"
             return DisplayInfo(
                 key: key, id: id, name: DisplayRegistry.name(for: id),
                 isBuiltIn: CGDisplayIsBuiltin(id) != 0, gammaCapable: bases[id] != nil)
@@ -113,18 +109,20 @@ public final class GammaTableOutput: DisplayOutput {
 
     public func apply(_ plan: [DisplayKey: ChannelGains]) {
         let capable = displays.filter(\.gammaCapable)
+        var skippedNonFinite = false
         var targets: [(display: DisplayInfo, gains: ChannelGains)] = []
         for display in capable {
             let gains = plan[display.key] ?? .identity
             guard gains.r.isFinite, gains.g.isFinite, gains.b.isFinite else {
                 log.error("Ignoring non-finite gains for display \(display.id)")
+                skippedNonFinite = true
                 continue
             }
             targets.append((display, gains))
         }
         let changed = targets.filter { lastApplied[$0.display.key] != $0.gains }
         guard !changed.isEmpty else { return }
-        if targets.allSatisfy({ $0.gains == .identity }) {
+        if !skippedNonFinite, targets.allSatisfy({ $0.gains == .identity }) {
             // Identity everywhere means "no adjustment": hand control back to ColorSync rather than writing cached tables.
             CGDisplayRestoreColorSyncSettings()
             lastApplied = [:]
@@ -138,6 +136,7 @@ public final class GammaTableOutput: DisplayOutput {
             if err == .success {
                 lastApplied[display.key] = gains
             } else {
+                lastApplied[display.key] = nil  // retry on the next apply
                 log.error("CGSetDisplayTransferByTable failed for display \(display.id): CGError \(err.rawValue)")
             }
         }

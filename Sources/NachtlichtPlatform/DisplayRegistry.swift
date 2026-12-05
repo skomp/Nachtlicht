@@ -32,6 +32,19 @@ public enum DisplayRegistry {
         return string
     }
 
+    /// Deterministic keys: a display whose UUID is unique gets it; a missing or shared UUID gives `id-<ID>`.
+    public nonisolated static func assignKeys(_ displays: [(id: CGDirectDisplayID, uuid: String?)])
+        -> [CGDirectDisplayID: DisplayKey]
+    {
+        var counts: [String: Int] = [:]
+        for d in displays { if let u = d.uuid { counts[u, default: 0] += 1 } }
+        var keys: [CGDirectDisplayID: DisplayKey] = [:]
+        for d in displays {
+            if let u = d.uuid, counts[u] == 1 { keys[d.id] = u } else { keys[d.id] = "id-\(d.id)" }
+        }
+        return keys
+    }
+
     /// The key used for the display: its UUID, else `id-<CGDirectDisplayID>`.
     public static func key(for id: CGDirectDisplayID) -> DisplayKey {
         stableKey(for: id) ?? "id-\(id)"
