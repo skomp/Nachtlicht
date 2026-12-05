@@ -20,13 +20,13 @@ public final class AppModel {
     @ObservationIgnored private let animationDuration: TimeInterval
     @ObservationIgnored private var timer: DispatchSourceTimer?
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
-    @ObservationIgnored private var hotKey: EmergencyHotKey?
+    @ObservationIgnored private var hotKey: HotKeyCenter?
     @ObservationIgnored private var systemEvents: SystemEvents?
     @ObservationIgnored private var terminationObserver: (any NSObjectProtocol)?
     /// True once the live app has tried to register the emergency hotkey.
     @ObservationIgnored public private(set) var hotKeyAttempted = false
     /// True when the emergency hotkey is registered (false when none was attempted, e.g. in tests).
-    public var hotKeyRegistered: Bool { hotKey?.isRegistered ?? false }
+    public var hotKeyRegistered: Bool { hotKey.map { !$0.failed.contains(.emergencyReset) } ?? false }
     /// The date the single evaluation timer is armed for, if any.
     @ObservationIgnored private(set) var scheduledEvaluation: Date?
     /// 1 while the evaluation timer is armed, else 0. There is never more than one.
@@ -195,7 +195,11 @@ public final class AppModel {
         let model = AppModel(
             store: ConfigStore(directory: directory), output: output,
             calendar: .autoupdatingCurrent, startDisabled: shift)
-        model.hotKey = EmergencyHotKey { [weak model] in model?.send(.emergencyReset) }
+        let center = HotKeyCenter { [weak model] action in
+            if action == .emergencyReset { model?.send(.emergencyReset) }  // Task 6 wires the rest
+        }
+        center.register(Shortcuts.defaults.merging(model.state.config.shortcuts) { _, new in new })
+        model.hotKey = center
         model.hotKeyAttempted = true
         model.systemEvents = SystemEvents { [weak model] in model?.handle($0) }
         Lifecycle.installTerminationRestore(output) { [weak model] in model?.flushPendingSave() }
