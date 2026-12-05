@@ -24,6 +24,8 @@ func statusLine(for status: AppStatus, calendar: Calendar, locale: Locale) -> St
     case .disabled(let until):
         guard let until else { return "Disabled" }
         return "Disabled until " + timeString(until, calendar: calendar, locale: locale)
+    case .exception(let appName):
+        return "Paused while \(appName) is in front"
     case .manual:
         return "Manual"
     case .override(let until):

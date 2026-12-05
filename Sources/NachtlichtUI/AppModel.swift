@@ -58,7 +58,7 @@ public final class AppModel {
         var startTime: TimeInterval
     }
 
-    private enum StatusCase { case disabled, manual, override, automatic }
+    private enum StatusCase { case disabled, exception, manual, override, automatic }
 
     /// `immediate`: cancel any jump and show the target. `animated`: jump to the target.
     /// `evaluate`: jump if the status case changed, else like `followAnimation`.
@@ -150,6 +150,11 @@ public final class AppModel {
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry:
+            applyAndSchedule(now: now, mode: .immediate)
+        // M3a events: applied immediately for now; Task 6 sets their animation rules.
+        case .frontmostAppChanged, .selectDisplay, .setSyncDisplays, .setDisplayExcluded, .setDisplayRenderer,
+            .rememberDisplay, .addException, .removeException, .setShortcut, .stepWarmer, .stepCooler,
+            .stepBrighter, .stepDimmer, .toggleDeepRed:
             applyAndSchedule(now: now, mode: .immediate)
         }
         // Fade steps change nothing persistent; only a changed config is written.
@@ -318,6 +323,7 @@ public final class AppModel {
     private static func statusCase(_ s: AppStatus) -> StatusCase {
         switch s {
         case .disabled: .disabled
+        case .exception: .exception
         case .manual: .manual
         case .override: .override
         case .automatic: .automatic
