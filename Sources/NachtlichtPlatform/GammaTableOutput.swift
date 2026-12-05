@@ -17,6 +17,8 @@ public protocol DisplayOutput: AnyObject, Sendable {
     /// Re-reads the display list (base tables only for new displays), then invalidates
     /// (call after a display change).
     func reloadDisplays()
+    /// The user's renderer choice per display. Plain gamma output ignores it; `RoutedOutput` routes by it.
+    var rendererChoices: [DisplayKey: RendererChoice] { get set }
 }
 
 /// Drives per-display gamma via `CGSetDisplayTransferByTable`.
@@ -34,6 +36,7 @@ public final class GammaTableOutput: DisplayOutput {
     private var bases: [CGDirectDisplayID: TransferTable] = [:]
     /// The gains last written successfully, per display key.
     private var lastApplied: [DisplayKey: ChannelGains] = [:]
+    public var rendererChoices: [DisplayKey: RendererChoice] = [:]
 
     public init() {
         loadDisplays()

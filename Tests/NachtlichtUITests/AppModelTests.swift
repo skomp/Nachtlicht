@@ -10,6 +10,7 @@ final class FakeOutput: DisplayOutput {
     var displays: [DisplayInfo] = [
         DisplayInfo(key: "A", id: 1, name: "Fake A", isBuiltIn: true, gammaCapable: true)
     ]
+    var rendererChoices: [DisplayKey: RendererChoice] = [:]
     var plans: [[DisplayKey: ChannelGains]] = []
     /// The gains sent for display "A", one per apply.
     var applied: [ChannelGains] { plans.compactMap { $0["A"] } }
