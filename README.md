@@ -42,7 +42,8 @@ Sandboxed standard build:
 
 Unsandboxed: `~/Library/Application Support/Nachtlicht/config.json`
 
-A corrupt file is ignored and defaults are used.
+A corrupt or newer-schema file is copied to `config.json.corrupt` and defaults
+are used; the next save overwrites `config.json`.
 
 ## Other tools
 
