@@ -93,3 +93,13 @@ private final class Lookup: NSObject, @preconcurrency CLLocationManagerDelegate 
         finish(.failure(error))
     }
 }
+
+extension LocationError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .denied: "Location access is denied. Allow it in System Settings → Privacy & Security → Location Services."
+        case .timedOut: "The location lookup timed out."
+        case .failed: "The location could not be determined."
+        }
+    }
+}

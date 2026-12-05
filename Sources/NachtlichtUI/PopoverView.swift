@@ -5,8 +5,10 @@ import SwiftUI
 struct PopoverView: View {
     let model: AppModel
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.locale) private var locale
 
-    private var manual: DisplayAdjustment { model.state.config.manual }
+    /// What the sliders show: the effective adjustment (the interpolated schedule value while automatic).
+    private var manual: DisplayAdjustment { model.displayedAdjustment }
 
     /// Brightness actually shown on screen, relative to the same colour at full brightness.
     private var effectiveBrightness: Double {
@@ -20,8 +22,22 @@ struct PopoverView: View {
         let disabled = model.state.isDisabled(at: .now)
         let clamped = effectiveBrightness > manual.brightness + 0.0005
         VStack(alignment: .leading, spacing: 12) {
-            Text(status(disabled: disabled))
+            let status = model.status
+            Text(statusLine(for: status, calendar: model.calendar, locale: locale))
                 .font(.headline)
+                .accessibilityLabel("Status")
+
+            Toggle(
+                "Automatic",
+                isOn: Binding(
+                    get: { model.state.config.automatic }, set: { model.send(.setAutomatic($0)) })
+            )
+            .accessibilityLabel("Automatic")
+
+            if case .override = status {
+                Button("Resume schedule") { model.send(.resumeSchedule) }
+                    .accessibilityLabel("Resume schedule")
+            }
 
             if disabled {
                 Text("Changes apply when enabled")
@@ -57,7 +73,7 @@ struct PopoverView: View {
 
             Toggle(
                 "Deep red",
-                isOn: Binding(get: { manual.deepRed > 0.5 }, set: { model.send(.setDeepRed($0)) })
+                isOn: Binding(get: { manual.deepRed >= 0.5 }, set: { model.send(.setDeepRed($0)) })
             )
             .accessibilityLabel("Deep red")
 
@@ -95,12 +111,4 @@ struct PopoverView: View {
     }
 
     private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
-
-    private func status(disabled: Bool) -> String {
-        guard disabled else { return "Manual" }
-        if let until = model.state.config.disabledUntil, !model.state.config.disabledIndefinitely {
-            return "Disabled until " + until.formatted(date: .omitted, time: .shortened)
-        }
-        return "Disabled"
-    }
 }

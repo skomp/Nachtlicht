@@ -15,8 +15,8 @@ public final class AppModel {
 
     @ObservationIgnored private let store: ConfigStore
     @ObservationIgnored private let output: DisplayOutput
-    @ObservationIgnored private let clock: () -> Date
-    @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored let clock: () -> Date
+    @ObservationIgnored let calendar: Calendar
     @ObservationIgnored private let animationDuration: TimeInterval
     @ObservationIgnored private var timer: DispatchSourceTimer?
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
