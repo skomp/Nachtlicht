@@ -42,7 +42,7 @@ struct AppModelTests {
 
     @Test func appliesOnSend() {
         let out = FakeOutput()
-        let model = AppModel(store: tempStore(), output: out, startDisabled: false)
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0)
         model.start()
         model.send(.setAutomatic(false))
         model.send(.setKelvin(6500))
@@ -56,7 +56,7 @@ struct AppModelTests {
     @Test func startDisabledAppliesIdentity() {
         let out = FakeOutput()
         let store = tempStore()
-        let model = AppModel(store: store, output: out, startDisabled: true)
+        let model = AppModel(store: store, output: out, startDisabled: true, animationDuration: 0)
         #expect(store.load().config.disabledIndefinitely)
         #expect(out.applied.isEmpty)
         model.start()
@@ -66,7 +66,7 @@ struct AppModelTests {
 
     @Test func emergencyResetSavesImmediately() {
         let store = tempStore()
-        let model = AppModel(store: store, output: FakeOutput(), startDisabled: false)
+        let model = AppModel(store: store, output: FakeOutput(), startDisabled: false, animationDuration: 0)
         model.start()
         model.send(.emergencyReset)
         #expect(store.load().config.disabledIndefinitely)
@@ -74,7 +74,7 @@ struct AppModelTests {
 
     @Test func emergencyResetRestoresEvenWhenAlreadyDisabled() {
         let out = FakeOutput()
-        let model = AppModel(store: tempStore(), output: out, startDisabled: true)
+        let model = AppModel(store: tempStore(), output: out, startDisabled: true, animationDuration: 0)
         model.start()
         let before = out.restoreCalls
         model.send(.emergencyReset)
@@ -86,7 +86,7 @@ struct AppModelTests {
     @Test func timerRequestedForExpiry() {
         let now = Date(timeIntervalSince1970: 1_800_000_000.7)
         let model = AppModel(
-            store: tempStore(), output: FakeOutput(), clock: { now }, startDisabled: false)
+            store: tempStore(), output: FakeOutput(), clock: { now }, startDisabled: false, animationDuration: 0)
         model.start()
         model.send(.setAutomatic(false))
         #expect(model.scheduledEvaluation == nil)
@@ -97,7 +97,7 @@ struct AppModelTests {
     @Test func resetAllSettingsRestoresDefaults() {
         let store = tempStore()
         let out = FakeOutput()
-        let model = AppModel(store: store, output: out, startDisabled: false)
+        let model = AppModel(store: store, output: out, startDisabled: false, animationDuration: 0)
         model.start()
         model.send(.setKelvin(2700))
         model.send(.setBrightness(0.74))
@@ -110,11 +110,284 @@ struct AppModelTests {
 
     @Test func debouncedSaveFlushes() {
         let store = tempStore()
-        let model = AppModel(store: store, output: FakeOutput(), startDisabled: false)
+        let model = AppModel(store: store, output: FakeOutput(), startDisabled: false, animationDuration: 0)
         model.start()
         model.send(.setAutomatic(false))
         model.send(.setBrightness(0.74))
         model.flushPendingSave()
         #expect(store.load().config.manual.brightness == 0.74)
     }
+
+    // MARK: - M2: schedule timer, animation, system events
+
+    static let berlinCal: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        return c
+    }()
+
+    static func date(_ h: Int, _ min: Int = 0, _ s: Int = 0) -> Date {
+        berlinCal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: h, minute: min, second: s))!
+    }
+
+    /// Automatic mode with Berlin location, saved before the model loads it.
+    private func berlinModel(
+        _ clock: Box<Date>, _ out: FakeOutput, animationDuration: TimeInterval
+    ) throws -> AppModel {
+        let store = tempStore()
+        var config = NachtlichtConfig.defaults
+        config.automatic = true
+        config.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
+        try store.save(config)
+        return AppModel(
+            store: store, output: out, clock: { clock.value }, calendar: Self.berlinCal,
+            startDisabled: false, animationDuration: animationDuration)
+    }
+
+    private func target(_ model: AppModel, _ t: Date) -> ScheduleTarget {
+        Schedule.target(at: t, schedule: model.state.config.schedule, calendar: Self.berlinCal)
+    }
+
+    private func close(_ a: ChannelGains, _ b: ChannelGains, _ eps: Double = 1e-9) -> Bool {
+        abs(a.r - b.r) < eps && abs(a.g - b.g) < eps && abs(a.b - b.b) < eps
+    }
+
+    @Test func wakeAppliesCurrentImmediately() throws {
+        let clock = Box(Self.date(12))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.start()
+        let night = gains(for: model.state.config.schedule.night.adjustment, floor: model.state.config.safetyFloor)
+        #expect(!close(out.applied.last!, night))
+        clock.value = Self.date(23, 30)
+        let before = out.applied.count
+        model.handle(.wake)
+        #expect(out.invalidateCalls == 1)
+        #expect(out.applied.count == before + 1)  // no intermediate frames
+        #expect(close(out.applied.last!, night))
+        #expect(!model.isAnimating)
+        #expect(model.wakeReapplyPending)
+    }
+
+    @Test func repeatedWakeKeepsOnePendingReapply() async throws {
+        let clock = Box(Self.date(12))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.wakeReapplyDelay = 0.1
+        model.start()
+        model.handle(.wake)
+        model.handle(.wake)  // didWake and screensDidWake both arrive
+        #expect(out.invalidateCalls == 2)
+        #expect(model.wakeReapplyPending)
+        let applied = out.applied.count
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(out.invalidateCalls == 3)  // exactly one delayed re-apply
+        #expect(out.applied.count == applied + 1)
+        #expect(!model.wakeReapplyPending)
+    }
+
+    @Test func displaysChangedReloads() throws {
+        let clock = Box(Self.date(12))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.start()
+        clock.value = Self.date(23, 30)
+        let before = out.applied.count
+        model.handle(.displaysChanged)
+        #expect(out.reloadCalls == 1)
+        #expect(out.applied.count == before + 1)  // applied in the same call, not animated
+        #expect(out.applied.last == model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal))
+        #expect(!model.isAnimating)
+    }
+
+    @Test func clockChangedIsIdempotent() throws {
+        let clock = Box(Self.date(12))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.start()
+        clock.value = Self.date(22, 22, 30)
+        for _ in 0..<3 { model.handle(.clockChanged) }
+        #expect(model.scheduledEvaluation == target(model, clock.value).nextUpdate)
+        #expect(model.armedEvaluationTimers == 1)
+        #expect(out.invalidateCalls == 0)
+        #expect(out.reloadCalls == 0)
+        #expect(model.lastEvaluated == clock.value)
+    }
+
+    /// Runs the real 30 fps timer.
+    @Test func toggleAnimates() async throws {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
+        model.start()
+        model.send(.setAutomatic(false))
+        try await Task.sleep(for: .milliseconds(800))  // let any mode-switch animation finish
+        let before = out.applied.count
+        model.send(.setDeepRed(true))
+        let final = model.state.effectiveGains(at: Date(), calendar: .current)
+        #expect(model.isAnimating)
+        #expect(out.applied.count > before)
+        #expect(out.applied[before] != final)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(out.applied.last == final)
+        #expect(!model.isAnimating)
+        #expect(out.applied.count - before < 40)  // about 30 fps for 0.6 s, then it stops
+    }
+
+    @Test func sliderDoesNotAnimate() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setAutomatic(false))
+        model.stepAnimation(now: 101)  // finish the mode-switch animation, if any
+        let before = out.applied.count
+        model.send(.setKelvin(3100))
+        #expect(out.applied.count == before + 1)
+        #expect(out.applied.last == gains(for: model.state.config.manual, floor: model.state.config.safetyFloor))
+        #expect(!model.isAnimating)
+    }
+
+    @Test func sliderDuringAnimationCancelsIt() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setAutomatic(false))
+        model.stepAnimation(now: 101)
+        model.send(.setDeepRed(true))
+        #expect(model.isAnimating)
+        model.send(.setBrightness(0.63))
+        #expect(!model.isAnimating)
+        #expect(out.applied.last == gains(for: model.state.config.manual, floor: model.state.config.safetyFloor))
+    }
+
+    @Test func timerArmedForTransition() throws {
+        let clock = Box(Self.date(22, 22, 30))
+        let model = try berlinModel(clock, FakeOutput(), animationDuration: 0)
+        model.start()
+        let inFade = target(model, clock.value)
+        #expect(inFade.transitioningTo == .night)
+        #expect(model.scheduledEvaluation == clock.value.addingTimeInterval(15))
+        #expect(model.scheduledEvaluation == inFade.nextUpdate)
+
+        clock.value = Self.date(12)
+        model.handle(.clockChanged)
+        let noon = target(model, clock.value)
+        #expect(noon.activeProfile == .day && noon.nextProfile == .evening)
+        #expect(model.scheduledEvaluation == noon.nextUpdate)
+        #expect(model.scheduledEvaluation == noon.nextTransitionStart)  // evening start = sunset
+        let sunset = try #require(model.scheduledEvaluation)
+        #expect(sunset > Self.date(15, 40) && sunset < Self.date(16, 5))
+    }
+
+    @Test func animationStartsFromShownGains() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setAutomatic(false))
+        model.stepAnimation(now: 101)
+        let a = out.applied.last!
+        model.send(.setDeepRed(true))
+        let b = model.state.effectiveGains(at: Date(), calendar: .current)
+        #expect(a != b)
+        model.stepAnimation(now: 100.3)
+        let mid = out.applied.last!
+        #expect(close(mid, ChannelGains(r: (a.r + b.r) / 2, g: (a.g + b.g) / 2, b: (a.b + b.b) / 2), 1e-6))
+        // A new animation starts from the intermediate gains, not from either end.
+        model.frameClock = { 100.3 }
+        model.send(.setDeepRed(false))
+        #expect(model.isAnimating)
+        #expect(close(out.applied.last!, mid))
+        model.stepAnimation(now: 100.9)
+        #expect(close(out.applied.last!, a))
+        #expect(!model.isAnimating)
+    }
+
+    @Test func emergencyResetCancelsAnimationAndNextStartsFromIdentity() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setAutomatic(false))
+        model.stepAnimation(now: 101)
+        model.send(.setDeepRed(true))
+        #expect(model.isAnimating)
+        let restores = out.restoreCalls
+        model.send(.emergencyReset)
+        #expect(!model.isAnimating)  // cancelled before restoreAll
+        #expect(out.restoreCalls == restores + 1)
+        let afterReset = out.applied.count
+        model.stepAnimation(now: 100.3)  // a stale frame must not write anything
+        #expect(out.applied.count == afterReset)
+        model.send(.enable)
+        #expect(model.isAnimating)
+        #expect(out.applied.last == .identity)
+    }
+
+    @Test func evaluateDuringAnimationRetargets() throws {
+        let clock = Box(Self.date(22, 22, 30))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.disable(.indefinitely))
+        model.stepAnimation(now: 101)
+        model.send(.enable)  // animates from identity to the fade value
+        #expect(model.isAnimating)
+        model.stepAnimation(now: 100.3)
+        clock.value = Self.date(22, 22, 45)
+        let applied = out.applied.count
+        model.send(.evaluate)  // a fade step during the animation
+        #expect(model.isAnimating)
+        #expect(out.applied.count == applied)  // no jump; the animation carries on
+        #expect(model.armedEvaluationTimers == 1)
+        #expect(model.scheduledEvaluation == Self.date(22, 23))
+        model.stepAnimation(now: 100.7)
+        #expect(out.applied.last == model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal))
+        #expect(!model.isAnimating)
+    }
+
+    @Test func evaluateAnimatesOnlyWhenStatusCaseChanges() throws {
+        let clock = Box(Self.date(22, 22, 30))
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        clock.value = Self.date(22, 22, 45)
+        let before = out.applied.count
+        model.send(.evaluate)  // fade step: not animated
+        #expect(!model.isAnimating)
+        #expect(out.applied.count == before + 1)
+        #expect(model.lastEvaluated == clock.value)
+
+        model.send(.disable(.minutes(15)))
+        model.stepAnimation(now: 101)
+        clock.value = Self.date(22, 37, 45)
+        model.send(.evaluate)  // the disable expired: disabled -> automatic
+        #expect(model.isAnimating)
+        model.stepAnimation(now: 101)
+        #expect(out.applied.last == model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal))
+    }
+
+    @Test func statusAndDisplayedAdjustment() throws {
+        let clock = Box(Self.date(22, 22, 30))
+        let model = try berlinModel(clock, FakeOutput(), animationDuration: 0)
+        model.start()
+        let t = target(model, clock.value)
+        #expect(model.status == .automatic(t))
+        #expect(model.displayedAdjustment == t.adjustment)  // the interpolated fade value
+        model.send(.disable(.indefinitely))
+        #expect(model.status == .disabled(until: nil))
+        #expect(model.displayedAdjustment == t.adjustment)  // current values while disabled
+        model.send(.enable)
+        model.send(.setAutomatic(false))
+        #expect(model.status == .manual)
+        #expect(model.displayedAdjustment == model.state.config.manual)
+    }
+}
+
+final class Box<T>: @unchecked Sendable {
+    var value: T
+    init(_ value: T) { self.value = value }
 }

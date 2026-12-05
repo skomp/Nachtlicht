@@ -10,14 +10,18 @@ private let log = Logger(subsystem: "local.nachtlicht", category: "AppModel")
 @MainActor @Observable
 public final class AppModel {
     public private(set) var state: AppState
+    /// When the state was last re-evaluated. The evaluation timer updates it, so observers refresh.
+    public private(set) var lastEvaluated: Date
 
     @ObservationIgnored private let store: ConfigStore
     @ObservationIgnored private let output: DisplayOutput
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let animationDuration: TimeInterval
     @ObservationIgnored private var timer: DispatchSourceTimer?
     @ObservationIgnored private var pendingSave: DispatchWorkItem?
     @ObservationIgnored private var hotKey: EmergencyHotKey?
+    @ObservationIgnored private var systemEvents: SystemEvents?
     @ObservationIgnored private var terminationObserver: (any NSObjectProtocol)?
     /// True once the live app has tried to register the emergency hotkey.
     @ObservationIgnored public private(set) var hotKeyAttempted = false
@@ -25,6 +29,36 @@ public final class AppModel {
     public var hotKeyRegistered: Bool { hotKey?.isRegistered ?? false }
     /// The date the single evaluation timer is armed for, if any.
     @ObservationIgnored private(set) var scheduledEvaluation: Date?
+    /// 1 while the evaluation timer is armed, else 0. There is never more than one.
+    var armedEvaluationTimers: Int { timer == nil ? 0 : 1 }
+
+    // MARK: Animation state
+
+    /// The gains on screen. nil means identity: nothing applied yet, or after `restoreAll`.
+    @ObservationIgnored private var shownGains: ChannelGains?
+    @ObservationIgnored private var animation: Animation?
+    @ObservationIgnored private var frameTimer: DispatchSourceTimer?
+    /// Monotonic time source for animation frames. Tests replace it.
+    @ObservationIgnored var frameClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    var isAnimating: Bool { animation != nil }
+    /// The `AppStatus` case of the last apply. An `.evaluate` that changes it is animated.
+    @ObservationIgnored private var appliedStatusCase: StatusCase?
+
+    // MARK: Wake state
+
+    @ObservationIgnored private var wakeReapply: DispatchWorkItem?
+    @ObservationIgnored var wakeReapplyDelay: TimeInterval = 2
+    var wakeReapplyPending: Bool { wakeReapply != nil }
+
+    private struct Animation {
+        var from: ChannelGains
+        var to: ChannelGains
+        var startTime: TimeInterval
+    }
+
+    private enum StatusCase { case disabled, manual, override, automatic }
+
+    private enum ApplyMode { case immediate, animated, evaluate }
 
     /// Applies nothing and installs no hooks: call `start()` once the emergency hotkey is in place.
     public init(
@@ -32,45 +66,90 @@ public final class AppModel {
         output: DisplayOutput,
         clock: @escaping () -> Date = Date.init,
         calendar: Calendar = .current,
-        startDisabled: Bool
+        startDisabled: Bool,
+        animationDuration: TimeInterval = 0.6
     ) {
         self.store = store
         self.output = output
         self.clock = clock
         self.calendar = calendar
+        self.animationDuration = max(animationDuration, 0)
         let loaded = store.load()
         if loaded.recovered {
             log.error("Config was unusable; started with defaults (original kept as config.json.corrupt)")
         }
+        let now = clock()
         var initial = AppState(config: loaded.config)
         if startDisabled {
-            initial.reduce(.disable(.indefinitely), now: clock(), calendar: calendar)
+            initial.reduce(.disable(.indefinitely), now: now, calendar: calendar)
         }
         state = initial
+        lastEvaluated = now
         if startDisabled { flushPendingSave(force: true) }
+    }
+
+    isolated deinit {
+        timer?.cancel()
+        frameTimer?.cancel()
+        wakeReapply?.cancel()
+    }
+
+    /// The status at the injected clock, for the popover.
+    public var status: AppStatus { state.status(at: clock(), calendar: calendar) }
+
+    /// The values for the sliders: the effective adjustment (during a fade, the interpolated schedule
+    /// value). While disabled: the values that would apply if enabled.
+    public var displayedAdjustment: DisplayAdjustment {
+        var enabled = state
+        enabled.config.disabledUntil = nil
+        enabled.config.disabledIndefinitely = false
+        return enabled.effectiveAdjustment(at: clock(), calendar: calendar) ?? state.config.manual
     }
 
     /// Applies the current state and arms the evaluation timer.
     public func start() {
-        applyAndSchedule(now: clock())
+        applyAndSchedule(now: clock(), mode: .immediate)
     }
 
     public func send(_ event: AppEvent) {
         let now = clock()
         state.reduce(event, now: now, calendar: calendar)
-        applyAndSchedule(now: now)
-        if case .emergencyReset = event {
+        switch event {
+        case .emergencyReset:
+            cancelAnimation()  // before restoreAll, so that no later frame tints the screen again
+            applyAndSchedule(now: now, mode: .immediate)
             output.restoreAll()  // unconditional: restores ColorSync even if already disabled
+            shownGains = nil
             flushPendingSave(force: true)
-        } else {
-            scheduleSave()
+            return
+        case .setDeepRed, .enable, .disable, .resumeSchedule, .setAutomatic:
+            applyAndSchedule(now: now, mode: .animated)
+        case .evaluate:
+            lastEvaluated = now
+            applyAndSchedule(now: now, mode: .evaluate)
+        case .setKelvin, .setBrightness, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
+            .setLocation, .setOverrideExpiry:
+            applyAndSchedule(now: now, mode: .immediate)
         }
+        scheduleSave()
+    }
+
+    /// Re-applies after a system event. Never animated: the screen may be untinted right now.
+    /// Idempotent: repeated events re-arm the same single timer and keep at most one wake re-apply.
+    public func handle(_ event: SystemEvent) {
+        switch event {
+        case .displaysChanged: output.reloadDisplays()
+        case .wake, .sessionActive: output.invalidate()
+        case .clockChanged: break
+        }
+        reevaluateNow()
+        if case .wake = event { scheduleWakeReapply() }
     }
 
     /// Restores default settings and applies them.
     public func resetAllSettings() {
         state = AppState(config: .defaults)
-        applyAndSchedule(now: clock())
+        applyAndSchedule(now: clock(), mode: .immediate)
         flushPendingSave(force: true)
     }
 
@@ -87,9 +166,11 @@ public final class AppModel {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Nachtlicht")
         let model = AppModel(
-            store: ConfigStore(directory: directory), output: output, startDisabled: shift)
+            store: ConfigStore(directory: directory), output: output,
+            calendar: .autoupdatingCurrent, startDisabled: shift)
         model.hotKey = EmergencyHotKey { [weak model] in model?.send(.emergencyReset) }
         model.hotKeyAttempted = true
+        model.systemEvents = SystemEvents { [weak model] in model?.handle($0) }
         Lifecycle.installTerminationRestore(output) { [weak model] in model?.flushPendingSave() }
         model.terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -102,8 +183,48 @@ public final class AppModel {
 
     // MARK: Internals
 
-    private func applyAndSchedule(now: Date) {
-        output.apply(state.effectiveGains(at: now, calendar: calendar))
+    private func reevaluateNow() {
+        let now = clock()
+        state.reduce(.evaluate, now: now, calendar: calendar)
+        lastEvaluated = now
+        applyAndSchedule(now: now, mode: .immediate)
+    }
+
+    /// One delayed re-apply after wake. A later wake replaces a pending one.
+    private func scheduleWakeReapply() {
+        wakeReapply?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.wakeReapply = nil
+                self.output.invalidate()
+                self.reevaluateNow()
+            }
+        }
+        wakeReapply = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + wakeReapplyDelay, execute: item)
+    }
+
+    private func applyAndSchedule(now: Date, mode: ApplyMode) {
+        let target = state.effectiveGains(at: now, calendar: calendar)
+        let statusCase = Self.statusCase(state.status(at: now, calendar: calendar))
+        let caseChanged = appliedStatusCase.map { $0 != statusCase } ?? false
+        appliedStatusCase = statusCase
+        switch mode {
+        case .animated:
+            animate(to: target)
+        case .evaluate where caseChanged:
+            animate(to: target)
+        case .evaluate where animation != nil:
+            animation?.to = target  // a fade step during a jump: retarget; the next frame follows
+        case .evaluate, .immediate:
+            cancelAnimation()
+            show(target)
+        }
+        armEvaluationTimer(now: now)
+    }
+
+    private func armEvaluationTimer(now: Date) {
         timer?.cancel()
         timer = nil
         scheduledEvaluation = nil
@@ -116,6 +237,64 @@ public final class AppModel {
         }
         source.resume()
         timer = source
+    }
+
+    private func show(_ gains: ChannelGains) {
+        output.apply(gains)
+        shownGains = gains
+    }
+
+    /// Starts a jump from the gains on screen to `target`, replacing a running one.
+    private func animate(to target: ChannelGains) {
+        let from = shownGains ?? .identity
+        guard animationDuration > 0, from != target else {
+            cancelAnimation()
+            show(target)
+            return
+        }
+        animation = Animation(from: from, to: target, startTime: frameClock())
+        show(from)
+        guard frameTimer == nil else { return }
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(deadline: .now() + 1.0 / 30, repeating: 1.0 / 30)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.stepAnimation(now: self.frameClock())
+            }
+        }
+        source.resume()
+        frameTimer = source
+    }
+
+    /// Applies the frame for `now` and ends the animation at its last frame. Does nothing when idle.
+    func stepAnimation(now: TimeInterval) {
+        guard let a = animation else { return }
+        let t = min(max((now - a.startTime) / animationDuration, 0), 1)
+        if t >= 1 {
+            cancelAnimation()
+            show(a.to)
+            return
+        }
+        show(ChannelGains(
+            r: a.from.r + (a.to.r - a.from.r) * t,
+            g: a.from.g + (a.to.g - a.from.g) * t,
+            b: a.from.b + (a.to.b - a.from.b) * t))
+    }
+
+    private func cancelAnimation() {
+        animation = nil
+        frameTimer?.cancel()
+        frameTimer = nil
+    }
+
+    private static func statusCase(_ s: AppStatus) -> StatusCase {
+        switch s {
+        case .disabled: .disabled
+        case .manual: .manual
+        case .override: .override
+        case .automatic: .automatic
+        }
     }
 
     private func scheduleSave() {
