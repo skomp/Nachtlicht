@@ -40,6 +40,7 @@ struct PopoverView: View {
 
             let online = model.onlineDisplays
             if online.count > 1 && !model.state.config.syncDisplays {
+                let names = pickerNames(online)
                 Picker(
                     "Display",
                     selection: Binding(
@@ -47,7 +48,7 @@ struct PopoverView: View {
                         set: { model.send(.selectDisplay($0)) })
                 ) {
                     ForEach(online, id: \.key) { d in
-                        Text(d.name).tag(d.key)
+                        Text(names[d.key] ?? d.name).tag(d.key)
                     }
                 }
                 .accessibilityLabel("Display to adjust")

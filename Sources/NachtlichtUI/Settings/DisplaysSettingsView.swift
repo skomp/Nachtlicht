@@ -41,6 +41,18 @@ func displayRows(known: [DisplayKey: DisplaySettings], online: [DisplayInfo]) ->
     }
 }
 
+/// Names for the popover's display picker. Displays that share a name are numbered by key: the first
+/// keeps the name, the next get " (2)", " (3)" and so on.
+func pickerNames(_ displays: [DisplayInfo]) -> [DisplayKey: String] {
+    var result: [DisplayKey: String] = [:]
+    for group in Dictionary(grouping: displays, by: \.name).values {
+        for (i, d) in group.sorted(by: { $0.key < $1.key }).enumerated() {
+            result[d.key] = i == 0 ? d.name : "\(d.name) (\(i + 1))"
+        }
+    }
+    return result
+}
+
 extension Route {
     var title: String {
         switch self {
@@ -101,10 +113,10 @@ struct DisplaysSettingsView: View {
                 if let route = row.route {
                     Text(route.title)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("\(row.name) uses \(route.title)")
                 }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.route.map { "\(row.name), uses \($0.title)" } ?? title)
 
             Picker(
                 "Renderer",

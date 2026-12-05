@@ -6,12 +6,12 @@ extension ShortcutAction {
     var title: String {
         switch self {
         case .emergencyReset: "Emergency reset"
-        case .toggleDisable: "Disable or enable"
+        case .toggleDisable: "Enable or disable"
         case .warmer: "Warmer"
         case .cooler: "Cooler"
         case .brighter: "Brighter"
         case .dimmer: "Dimmer"
-        case .toggleDeepRed: "Deep red on or off"
+        case .toggleDeepRed: "Toggle deep red"
         }
     }
 }
@@ -20,24 +20,29 @@ extension ShortcutAction {
 enum ComboError: Error, Equatable {
     /// None of ⌃, ⌥ or ⌘: as a global hotkey it would grab ordinary typing.
     case needsModifier
+    /// ⌘ or ⌘⇧ alone: as a global hotkey it would take app shortcuts such as ⌘W or ⌘Q.
+    case commandOnly
     /// Another of our actions already uses the combo.
     case conflict(ShortcutAction)
 
     var message: String {
         switch self {
         case .needsModifier: "Use at least one of ⌃, ⌥ or ⌘"
+        case .commandOnly: "Use ⌃ or ⌥ as well — ⌘ alone clashes with app shortcuts"
         case .conflict(let other): "Already used by \(other.title)"
         }
     }
 }
 
-/// Accepts `combo` for `action` unless it lacks ⌃, ⌥ and ⌘ or another action is bound to it.
+/// Accepts `combo` for `action` unless it lacks ⌃, ⌥ and ⌘, has ⌘ without ⌃ or ⌥ (Ruling M3-13), or
+/// another action is bound to it.
 /// The action's own current binding is accepted.
 func validateCombo(
     _ combo: KeyCombo, existing: [ShortcutAction: KeyCombo], for action: ShortcutAction
 ) -> Result<KeyCombo, ComboError> {
     let strong = KeyCombo.controlKey | KeyCombo.optionKey | KeyCombo.cmdKey
     guard combo.modifiers & strong != 0 else { return .failure(.needsModifier) }
+    guard combo.modifiers & (KeyCombo.controlKey | KeyCombo.optionKey) != 0 else { return .failure(.commandOnly) }
     // allCases order, so that the named action is deterministic.
     if let other = ShortcutAction.allCases.first(where: { $0 != action && existing[$0] == combo }) {
         return .failure(.conflict(other))
@@ -73,16 +78,17 @@ func recorderOutcome(
     }
 }
 
-/// A field that shows a binding and records a new one. Clicking it starts recording; the next key
-/// press with ⌃, ⌥ or ⌘ is handed to `onKey`, Esc cancels. The parent owns which recorder records,
-/// so at most one does.
+/// A field that shows a binding and records a new one. Clicking it starts recording; each key press
+/// in its own window is handed to `onKey`. A key press in another window (the popover, say) or the
+/// window resigning key calls `cancel`. The parent owns which recorder records, so at most one does.
 struct ShortcutRecorder: View {
     let action: ShortcutAction
     let combo: KeyCombo?
     let isRecording: Bool
     let start: () -> Void
+    let cancel: @MainActor () -> Void
     /// Called for each key-down while recording. The event is always consumed.
-    let onKey: (_ keyCode: UInt16, _ flags: NSEvent.ModifierFlags) -> Void
+    let onKey: @MainActor (_ keyCode: UInt16, _ flags: NSEvent.ModifierFlags) -> Void
     @State private var monitor = KeyMonitor()
 
     private var shown: String { combo?.displayString ?? "None" }
@@ -98,34 +104,81 @@ struct ShortcutRecorder: View {
         .accessibilityLabel("\(action.title) shortcut")
         .accessibilityValue(isRecording ? "Recording; press the new shortcut, or Escape to cancel" : shown)
         .accessibilityHint("Records a new shortcut")
+        .background(WindowReader { monitor.hostWindow = $0 })
         .onAppear { sync() }
         .onChange(of: isRecording) { sync() }
         .onDisappear { monitor.stop() }
     }
 
     private func sync() {
-        if isRecording { monitor.start(onKey) } else { monitor.stop() }
+        if isRecording { monitor.start(onKey: onKey, onCancel: cancel) } else { monitor.stop() }
     }
 }
 
-/// Owns one local key-down monitor. Local monitors see events only while Nachtlicht is active.
+/// Reports the NSWindow that hosts the view.
+private struct WindowReader: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> ReaderView {
+        let v = ReaderView()
+        v.onWindow = onWindow
+        return v
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {
+        view.onWindow = onWindow
+        onWindow(view.window)
+    }
+
+    final class ReaderView: NSView {
+        var onWindow: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
+    }
+}
+
+/// Owns one local key-down monitor, tied to the recorder's window. Local monitors see events only
+/// while Nachtlicht is active.
 @MainActor
 final class KeyMonitor {
     private var token: Any?
+    private var resignToken: (any NSObjectProtocol)?
+    weak var hostWindow: NSWindow?
 
-    func start(_ handler: @escaping (UInt16, NSEvent.ModifierFlags) -> Void) {
+    func start(
+        onKey: @escaping @MainActor (UInt16, NSEvent.ModifierFlags) -> Void, onCancel: @escaping @MainActor () -> Void
+    ) {
         stop()
-        token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        // Without a known window there is nothing to tie recording to: refuse rather than capture keys.
+        guard let host = hostWindow else {
+            onCancel()
+            return
+        }
+        token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak host] event in
+            guard let host, event.window === host else {
+                // A key for another window (the popover): stop recording and let the key through.
+                MainActor.assumeIsolated { onCancel() }
+                return event
+            }
             let code = event.keyCode
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            MainActor.assumeIsolated { handler(code, flags) }
+            MainActor.assumeIsolated { onKey(code, flags) }
             return nil
+        }
+        resignToken = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: host, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { onCancel() }
         }
     }
 
     func stop() {
         if let token { NSEvent.removeMonitor(token) }
         token = nil
+        if let resignToken { NotificationCenter.default.removeObserver(resignToken) }
+        resignToken = nil
     }
 
     isolated deinit { stop() }

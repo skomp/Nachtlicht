@@ -37,6 +37,27 @@ struct DisplayRowOrderTests {
     }
 }
 
+struct PickerNameTests {
+    private func info(_ key: DisplayKey, _ name: String) -> DisplayInfo {
+        DisplayInfo(key: key, id: 1, name: name, isBuiltIn: false, gammaCapable: true)
+    }
+
+    @Test func duplicateNamesAreNumberedByKey() {
+        let names = pickerNames([
+            info("C", "DELL U2723QE"), info("A", "Built-in Retina Display"), info("B", "DELL U2723QE"),
+            info("E", "DELL U2723QE"),
+        ])
+        #expect(names == [
+            "A": "Built-in Retina Display", "B": "DELL U2723QE", "C": "DELL U2723QE (2)", "E": "DELL U2723QE (3)",
+        ])
+    }
+
+    @Test func uniqueNamesAreUnchanged() {
+        #expect(pickerNames([info("B", "Studio Display"), info("A", "Built-in")]) == ["A": "Built-in", "B": "Studio Display"])
+        #expect(pickerNames([]).isEmpty)
+    }
+}
+
 struct DisplaySelectionTests {
     private let online: [DisplayKey] = ["A", "B", "C"]
 
@@ -73,10 +94,23 @@ struct ComboValidationTests {
         let bare = KeyCombo(keyCode: 0x28, modifiers: 0)
         #expect(validateCombo(shiftOnly, existing: Shortcuts.defaults, for: .warmer) == .failure(.needsModifier))
         #expect(validateCombo(bare, existing: Shortcuts.defaults, for: .warmer) == .failure(.needsModifier))
-        for m in [KeyCombo.controlKey, KeyCombo.optionKey, KeyCombo.cmdKey] {
+        for m in [KeyCombo.controlKey, KeyCombo.optionKey, KeyCombo.cmdKey | KeyCombo.optionKey] {
             let k = KeyCombo(keyCode: 0x28, modifiers: m | KeyCombo.shiftKey)
             #expect(validateCombo(k, existing: Shortcuts.defaults, for: .warmer) == .success(k))
         }
+    }
+
+    /// Ruling M3-13: ⌘ or ⌘⇧ alone would take app shortcuts such as ⌘W or ⌘Q system-wide.
+    @Test func commandAloneIsRejected() {
+        let cmd = KeyCombo(keyCode: 0x0D, modifiers: KeyCombo.cmdKey)
+        let cmdShift = KeyCombo(keyCode: 0x0C, modifiers: KeyCombo.cmdKey | KeyCombo.shiftKey)
+        #expect(validateCombo(cmd, existing: Shortcuts.defaults, for: .warmer) == .failure(.commandOnly))
+        #expect(validateCombo(cmdShift, existing: Shortcuts.defaults, for: .warmer) == .failure(.commandOnly))
+        let cmdCtrl = KeyCombo(keyCode: 0x0D, modifiers: KeyCombo.cmdKey | KeyCombo.controlKey)
+        #expect(validateCombo(cmdCtrl, existing: Shortcuts.defaults, for: .warmer) == .success(cmdCtrl))
+        #expect(ComboError.commandOnly.message == "Use ⌃ or ⌥ as well — ⌘ alone clashes with app shortcuts")
+        #expect(recorderOutcome(keyCode: 0x0C, flags: [.command], existing: Shortcuts.defaults, for: .warmer)
+            == .reject(.commandOnly))
     }
 
     @Test func conflictNamesTheOtherAction() {
@@ -121,7 +155,7 @@ struct ComboValidationTests {
 
     @Test func everyActionHasATitle() {
         #expect(ShortcutAction.allCases.map(\.title) == [
-            "Emergency reset", "Disable or enable", "Warmer", "Cooler", "Brighter", "Dimmer", "Deep red on or off",
+            "Emergency reset", "Enable or disable", "Warmer", "Cooler", "Brighter", "Dimmer", "Toggle deep red",
         ])
     }
 }

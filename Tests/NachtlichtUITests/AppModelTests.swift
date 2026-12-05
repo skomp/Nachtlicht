@@ -1078,6 +1078,34 @@ struct AppModelTests {
         #expect(model.state.selectedDisplay == "A")  // an online selection is kept
     }
 
+    /// Ruling M3-12: a display edited before it was remembered is stored with its live name, not its key.
+    /// Start still remembers nothing (M3-9).
+    @Test func editingAnUnrememberedDisplayRemembersItsName() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.start()
+        #expect(model.state.config.displays.isEmpty)
+        model.send(.setDisplayRenderer("B", .overlay))
+        #expect(model.state.config.displays["B"] == DisplaySettings(name: "Fake B", renderer: .overlay))
+        model.send(.setDisplayExcluded("A", true))
+        #expect(model.state.config.displays["A"] == DisplaySettings(name: "Fake A", excluded: true))
+    }
+
+    @Test func perDisplayEditRemembersTheSelectedDisplay() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.menuBarDisplayID = { 2 }
+        model.start()
+        model.send(.setSyncDisplays(false))
+        model.send(.stepWarmer)
+        #expect(model.state.config.displays["B"]?.name == "Fake B")
+        #expect(model.state.config.displays["B"]?.override != nil)
+        #expect(model.state.config.displays["A"] == nil)  // not edited, not remembered
+        // An offline, unknown display is not online, so nothing is invented for it.
+        model.send(.setDisplayExcluded("Z", true))
+        #expect(model.state.config.displays["Z"]?.name == "Z")
+    }
+
     /// Carbon hotkeys see a combo before the recorder does, so recording suspends all but the reset.
     @Test func recordingSuspendsShortcutsButTheReset() throws {
         let model = try manualModel(twoDisplays())

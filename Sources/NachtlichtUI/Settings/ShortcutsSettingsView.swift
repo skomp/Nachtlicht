@@ -24,6 +24,8 @@ struct ShortcutsSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // A recreated view starts with `recording == nil`; release a suspension a lost view left behind.
+        .onAppear { model.endShortcutRecording() }
         // Hotkeys are suspended while recording; never leave them so.
         .onDisappear { setRecording(nil) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
@@ -40,15 +42,9 @@ struct ShortcutsSettingsView: View {
                 ShortcutRecorder(
                     action: action, combo: shortcuts[action], isRecording: recording == action,
                     start: { setRecording(recording == action ? nil : action) },
+                    cancel: { if recording == action { cancelRecording() } },
                     onKey: { code, flags in handleKey(code, flags, for: action) })
-                Button("Clear") {
-                    if recording == action { setRecording(nil) }
-                    rejection = nil
-                    model.send(.setShortcut(action, nil))
-                }
-                .disabled(action == .emergencyReset || shortcuts[action] == nil)
-                .accessibilityLabel("Clear \(action.title) shortcut")
-                .help(action == .emergencyReset ? "The emergency reset always has a shortcut" : "")
+                clearButton(action)
             }
             if let rejection, rejection.action == action {
                 Text(rejection.error.message)
@@ -67,6 +63,27 @@ struct ShortcutsSettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private func clearButton(_ action: ShortcutAction) -> some View {
+        let button = Button("Clear") {
+            if recording == action { setRecording(nil) }
+            rejection = nil
+            model.send(.setShortcut(action, nil))
+        }
+        .disabled(action == .emergencyReset || shortcuts[action] == nil)
+        .accessibilityLabel("Clear \(action.title) shortcut")
+        if action == .emergencyReset {
+            button.help("The emergency reset always has a shortcut")
+        } else {
+            button
+        }
+    }
+
+    private func cancelRecording() {
+        rejection = nil
+        setRecording(nil)
+    }
+
     /// Starts or stops recording. Our hotkeys (all but the emergency reset) are suspended while a
     /// recorder records, so that a combo already bound to another action reaches the recorder.
     private func setRecording(_ action: ShortcutAction?) {
@@ -83,7 +100,7 @@ struct ShortcutsSettingsView: View {
         guard recording == action else { return }
         switch recorderOutcome(keyCode: code, flags: flags, existing: shortcuts, for: action) {
         case .cancel:
-            setRecording(nil)
+            cancelRecording()
         case .commit(let combo):
             setRecording(nil)  // restores the hotkeys; the new binding re-registers them
             rejection = nil

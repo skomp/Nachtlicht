@@ -177,6 +177,7 @@ public final class AppModel {
         let now = clock()
         let before = state
         normalizeSelection()  // slider and step edits go to an online display
+        rememberBeforeEdit(event, now: now)
         state.reduce(event, now: now, calendar: calendar)
         normalizeSelection()  // a `selectDisplay` naming an offline display falls back
         if state.config.shortcuts != before.config.shortcuts { registerShortcuts() }
@@ -332,6 +333,26 @@ public final class AppModel {
     }
 
     // MARK: Internals
+
+    /// Ruling M3-12: an online display that is not remembered yet is remembered (with its live name)
+    /// just before an event edits its settings, so the entry is never named by its key. Start still
+    /// remembers nothing (M3-9).
+    private func rememberBeforeEdit(_ event: AppEvent, now: Date) {
+        let key: DisplayKey?
+        switch event {
+        case .setDisplayRenderer(let k, _), .setDisplayExcluded(let k, _):
+            key = k
+        case .setKelvin, .setBrightness, .setDeepRed, .stepWarmer, .stepCooler, .stepBrighter, .stepDimmer,
+            .toggleDeepRed:
+            key = state.config.syncDisplays ? nil : state.selectedDisplay  // per-display override
+        default:
+            key = nil
+        }
+        guard let key, state.config.displays[key] == nil,
+            let info = onlineDisplays.first(where: { $0.key == key })
+        else { return }
+        state.reduce(.rememberDisplay(key, name: info.name), now: now, calendar: calendar)
+    }
 
     private func refreshOnlineDisplays() {
         let displays = output.displays
