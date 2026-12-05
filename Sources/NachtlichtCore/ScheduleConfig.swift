@@ -131,10 +131,10 @@ public struct ScheduleConfig: Codable, Equatable, Sendable {
             start: .wake(offsetMinutes: 0), transitionMinutes: 30),
         day: ProfileSettings(
             adjustment: DisplayAdjustment(kelvin: 6500, deepRed: 0, brightness: 1.0),
-            start: .sunrise(offsetMinutes: 60), transitionMinutes: 60),
+            start: .sunrise(offsetMinutes: 0), transitionMinutes: 60),
         evening: ProfileSettings(
             adjustment: DisplayAdjustment(kelvin: 3400, deepRed: 0, brightness: 0.9),
-            start: .sunset(offsetMinutes: -30), transitionMinutes: 60),
+            start: .sunset(offsetMinutes: 0), transitionMinutes: 60),
         night: ProfileSettings(
             adjustment: DisplayAdjustment(kelvin: 1900, deepRed: 0, brightness: 0.6),
             start: .bedtime(offsetMinutes: -60), transitionMinutes: 45),

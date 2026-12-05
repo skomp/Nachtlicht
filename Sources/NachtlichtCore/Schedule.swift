@@ -3,15 +3,15 @@ import Foundation
 /// What the schedule wants on screen at one instant, and when to ask again.
 public struct ScheduleTarget: Equatable, Sendable {
     public var adjustment: DisplayAdjustment
-    /// The last profile whose start is at or before the instant.
+    /// Inside a fade, the profile being left; otherwise the last profile whose start ≤ t.
     public var activeProfile: ProfileKind
-    /// The profile being transitioned into, if the instant is inside a transition.
+    /// The profile being faded into, if the instant is inside a fade.
     public var transitioningTo: ProfileKind?
-    /// The profile of the next transition that has not started yet.
+    /// The next profile whose start is after the instant.
     public var nextProfile: ProfileKind
-    /// When that next transition starts.
+    /// That profile's start, which is also where its fade begins.
     public var nextTransitionStart: Date
-    /// When the target changes next: a 15 s step inside a transition, otherwise the next transition start.
+    /// When the target changes next: a 15 s step inside a fade, otherwise the next profile's start.
     public var nextUpdate: Date
 
     public init(
@@ -27,10 +27,12 @@ public struct ScheduleTarget: Equatable, Sendable {
     }
 }
 
-/// Interpolates two adjustments: kelvin in mired, deepRed and brightness linearly. `t` is clamped to 0...1.
+/// Interpolates two adjustments: kelvin in mired, deepRed and brightness linearly.
+/// `t` is clamped to 0...1, and NaN counts as 0.
 public func interpolate(_ a: DisplayAdjustment, _ b: DisplayAdjustment, _ t: Double) -> DisplayAdjustment {
-    guard t.isFinite, t > 0 else { return a }
-    guard t < 1 else { return b }
+    let t = t.isNaN ? 0 : min(max(t, 0), 1)
+    if t == 0 { return a }
+    if t == 1 { return b }
     let ma = 1e6 / a.kelvin
     let mb = 1e6 / b.kelvin
     return DisplayAdjustment(
@@ -54,37 +56,36 @@ public enum Schedule {
     }
 
     public static func target(at t: Date, schedule: ScheduleConfig, calendar: Calendar) -> ScheduleTarget {
-        let today = calendar.startOfDay(for: t)
-        // A day's starts lie within [morning(D), morning(D+1)], and offsets are at most ±12 h,
-        // so D−2 has a start at or before t and D+2, D+3 give at least two starts after it.
-        var frames: [Keyframe] = []
-        for k in -2...3 {
-            frames += keyframes(for: shift(today, by: k, calendar), schedule: schedule, calendar: calendar)
-        }
-        // The timeline is strictly increasing by construction (ADR 0002).
-        let i = frames.lastIndex { $0.start <= t } ?? 0
-        let active = frames[i]
-        let next = frames[min(i + 1, frames.count - 1)]
-        let afterNext = frames[min(i + 2, frames.count - 1)]
+        let frames = timeline(around: t, schedule: schedule, calendar: calendar)
+        // Invariant from `timeline`: frames[0] and frames[1] start ≤ t and the last frame starts > t,
+        // so the last start ≤ t has a predecessor and a successor. The clamp below never changes a
+        // valid index; it only keeps a release build from crashing if the invariant were ever broken.
+        let found = frames.lastIndex { $0.start <= t }
+        assert(found.map { $0 >= 1 && $0 < frames.count - 1 } ?? false, "timeline does not bracket t")
+        let i = min(max(found ?? 1, 1), frames.count - 2)
+        let prev = frames[i - 1]
+        let p = frames[i]
+        let next = frames[i + 1]
 
-        let nextStart = transitionStart(into: next, after: active, schedule: schedule)
-        if t >= nextStart && t < next.start {
-            let fraction = t.timeIntervalSince(nextStart) / next.start.timeIntervalSince(nextStart)
+        // The fade into P starts at s_P and runs over [s_P, e_P], e_P = min(s_P + T_P, s_next).
+        let fadeEnd = min(p.start.addingTimeInterval(Double(schedule[p.kind].transitionMinutes) * 60), next.start)
+        if t < fadeEnd {
+            let fraction = t.timeIntervalSince(p.start) / fadeEnd.timeIntervalSince(p.start)
             return ScheduleTarget(
-                adjustment: interpolate(schedule[active.kind].adjustment, schedule[next.kind].adjustment, fraction),
-                activeProfile: active.kind,
-                transitioningTo: next.kind,
-                nextProfile: afterNext.kind,
-                nextTransitionStart: transitionStart(into: afterNext, after: next, schedule: schedule),
-                nextUpdate: min(t.addingTimeInterval(transitionStep), next.start))
+                adjustment: interpolate(schedule[prev.kind].adjustment, schedule[p.kind].adjustment, fraction),
+                activeProfile: prev.kind,
+                transitioningTo: p.kind,
+                nextProfile: next.kind,
+                nextTransitionStart: next.start,
+                nextUpdate: min(t.addingTimeInterval(transitionStep), fadeEnd))
         }
         return ScheduleTarget(
-            adjustment: schedule[active.kind].adjustment,
-            activeProfile: active.kind,
+            adjustment: schedule[p.kind].adjustment,
+            activeProfile: p.kind,
             transitioningTo: nil,
             nextProfile: next.kind,
-            nextTransitionStart: nextStart,
-            nextUpdate: nextStart)
+            nextTransitionStart: next.start,
+            nextUpdate: next.start)
     }
 
     // MARK: - Timeline
@@ -94,9 +95,28 @@ public enum Schedule {
         var start: Date
     }
 
-    /// The transition into `p` runs over [max(s_p − T_p, s_prev), s_p].
-    static func transitionStart(into p: Keyframe, after prev: Keyframe, schedule: ScheduleConfig) -> Date {
-        max(p.start.addingTimeInterval(-Double(schedule[p.kind].transitionMinutes) * 60), prev.start)
+    /// Consecutive days' keyframes around `t`: at least two start ≤ t and at least one starts > t.
+    /// Days are added until that holds. Offsets (±12 h) and Solar instants (which may fall on D±1)
+    /// can move a day's starts well away from its calendar date, so no fixed window is assumed.
+    /// Every day contributes at least one keyframe and the timeline is strictly increasing, so a
+    /// few days always suffice. The cap of 7 days on each side only guarantees termination.
+    static func timeline(around t: Date, schedule: ScheduleConfig, calendar: Calendar) -> [Keyframe] {
+        let today = calendar.startOfDay(for: t)
+        func day(_ k: Int) -> [Keyframe] {
+            keyframes(for: shift(today, by: k, calendar), schedule: schedule, calendar: calendar)
+        }
+        var lower = -1
+        var upper = 1
+        var frames = (lower...upper).flatMap(day)
+        while lower > -7, frames.count < 2 || frames[1].start > t {
+            lower -= 1
+            frames = day(lower) + frames
+        }
+        while upper < 7, frames.last.map({ $0.start <= t }) ?? true {
+            upper += 1
+            frames += day(upper)
+        }
+        return frames
     }
 
     /// Day `day`'s starts: raw anchors, made monotonic, capped at the next day's morning, then collapsed.

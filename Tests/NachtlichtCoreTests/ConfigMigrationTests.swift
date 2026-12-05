@@ -86,7 +86,7 @@ private func tempDir() -> URL {
             ("\"hour\":23", "\"hour\":25"),
             ("\"latitude\":52.52", "\"latitude\":200"),
             ("\"transitionMinutes\":45", "\"transitionMinutes\":300"),
-            ("\"sunset\":{\"offsetMinutes\":-30}", "\"sunset\":{\"offsetMinutes\":99999}"),
+            ("\"sunset\":{\"offsetMinutes\":0}", "\"sunset\":{\"offsetMinutes\":99999}"),
             ("\"afterMinutes\":{\"_0\":5}", "\"afterMinutes\":{\"_0\":-5}"),
         ] {
             #expect(text.contains(from), "fixture missing \(from)")
@@ -113,10 +113,10 @@ private func tempDir() -> URL {
         #expect(s.morning.start == .wake(offsetMinutes: 0))
         #expect(s.morning.adjustment == DisplayAdjustment(kelvin: 4500, deepRed: 0, brightness: 0.9))
         #expect(s.morning.transitionMinutes == 30)
-        #expect(s.day.start == .sunrise(offsetMinutes: 60))
+        #expect(s.day.start == .sunrise(offsetMinutes: 0))
         #expect(s.day.adjustment == DisplayAdjustment(kelvin: 6500, deepRed: 0, brightness: 1.0))
         #expect(s.day.transitionMinutes == 60)
-        #expect(s.evening.start == .sunset(offsetMinutes: -30))
+        #expect(s.evening.start == .sunset(offsetMinutes: 0))
         #expect(s.evening.adjustment == DisplayAdjustment(kelvin: 3400, deepRed: 0, brightness: 0.9))
         #expect(s.evening.transitionMinutes == 60)
         #expect(s.night.start == .bedtime(offsetMinutes: -60))
