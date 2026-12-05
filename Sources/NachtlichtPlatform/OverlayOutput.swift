@@ -3,41 +3,42 @@ import CoreGraphics
 import Foundation
 import NachtlichtCore
 
-/// The overlay colours for a set of gains. Alphas are additive and their sum never exceeds `maxTotalAlpha`.
+/// One window colour at one alpha. Over an encoded pixel x, each channel shows `(1 - alpha) * x + alpha * colour`.
 public struct OverlayColors: Equatable, Sendable {
-    public struct Tint: Equatable, Sendable {
-        public var r: Double
-        public var g: Double
-        public var b: Double
-        public var alpha: Double
+    public var r: Double
+    public var g: Double
+    public var b: Double
+    public var alpha: Double
+
+    /// What a pixel with encoded channel value `x` looks like under the overlay (alpha blending, encoded space).
+    public func composite(_ x: Double, channel: KeyPath<OverlayColors, Double>) -> Double {
+        (1 - alpha) * x + alpha * self[keyPath: channel]
     }
-    /// Alpha of the black dimming layer.
-    public var dimAlpha: Double
-    public var tint: Tint
 }
 
-/// The most opaque an overlay may become (dim plus tint), so the screen stays readable.
-public let overlayMaxTotalAlpha = 0.85
+/// The most opaque an overlay may become, so the screen stays readable.
+public let overlayMaxAlpha = 0.85
+/// The most the overlay may lift black, per channel (`alpha * colour`).
+public let overlayMaxBlackLift = 0.15
 
-/// Maps gamma-table gains to overlay layers (pure).
+/// Maps gamma-table gains to one overlay colour and alpha (pure). Ruling M3-5.
 ///
-/// Gains are gamma-table scales, so the visible light is about gain^2.2. The dim layer therefore uses
-/// perceived light, `1 - luminance(gains)`, not the linear gain. The tint layer is the colour `(1, g/r, b/r)`
-/// at `0.25 * (1 - min(g, b) / r)`: it pulls blue and green down relative to red. Dim wins when the cap
-/// binds. Identity gives no overlay; non-finite gains give none either.
+/// The gamma table and alpha blending both act on encoded values, and the gains are the factors the table
+/// applies to encoded white, so the target is a composite white of `gains`. A window with colour C at alpha a
+/// shows white as `(1 - a) + a*C` and black as `a*C`. Per channel, white `w = (1 - a) + lift`, with the black
+/// lift `a*C` in [0, 0.15] and a <= 0.85. So white can only be in [1 - a, 1 - a + 0.15]: an exact match needs
+/// `a >= 1 - min(gains)`, which the limits forbid for deep warm tints. Where they bind, alpha is the
+/// cap and the lifts are clamped, which keeps red >= green >= blue because every step is monotonic in the gains
+/// and warmth is kept over brightness (the weakest channel sets the alpha). Identity gives alpha 0; non-finite gains give no overlay.
 public func overlayColors(for gains: ChannelGains) -> OverlayColors {
-    let none = OverlayColors(dimAlpha: 0, tint: .init(r: 1, g: 1, b: 1, alpha: 0))
+    let none = OverlayColors(r: 0, g: 0, b: 0, alpha: 0)
     guard gains.r.isFinite, gains.g.isFinite, gains.b.isFinite else { return none }
-    let clamped = ChannelGains(
-        r: min(max(gains.r, 0), 1), g: min(max(gains.g, 0), 1), b: min(max(gains.b, 0), 1))
-    let dim = min(max(1 - luminance(clamped), 0), overlayMaxTotalAlpha)
-    let r = max(clamped.r, 1e-6)
-    let tintAlpha = min(max(0.25 * (1 - min(clamped.g, clamped.b) / r), 0), 1)
-    let allowed = max(overlayMaxTotalAlpha - dim, 0)
-    return OverlayColors(
-        dimAlpha: dim,
-        tint: .init(
-            r: 1, g: min(clamped.g / r, 1), b: min(clamped.b / r, 1), alpha: min(tintAlpha, allowed)))
+    let t = [gains.r, gains.g, gains.b].map { min(max($0, 0), 1) }
+    // Alpha just deep enough to darken the weakest channel to its target; the cap wins for deep warm tints.
+    let a = min(max(1 - (t.min() ?? 1), 0), overlayMaxAlpha)
+    guard a > 1e-9 else { return none }
+    let lift = t.map { min(max($0 - (1 - a), 0), overlayMaxBlackLift) }
+    return OverlayColors(r: lift[0] / a, g: lift[1] / a, b: lift[2] / a, alpha: a)
 }
 
 /// What `RoutedOutput` needs from the overlay renderer, so tests can use a fake without windows.
@@ -59,13 +60,11 @@ public protocol OverlayRendering: AnyObject {
 public final class OverlayOutput: OverlayRendering {
     private final class Entry {
         let window: NSWindow
-        let dim: NSView
-        let tint: NSView
+        let layer: NSView
         var last: ChannelGains?
-        init(window: NSWindow, dim: NSView, tint: NSView) {
+        init(window: NSWindow, layer: NSView) {
             self.window = window
-            self.dim = dim
-            self.tint = tint
+            self.layer = layer
         }
     }
 
@@ -88,7 +87,7 @@ public final class OverlayOutput: OverlayRendering {
 
     public func show(_ gains: ChannelGains, on key: DisplayKey) {
         let colors = overlayColors(for: gains)
-        if colors.dimAlpha == 0 && colors.tint.alpha == 0 {
+        if colors.alpha == 0 {
             hide(key)
             return
         }
@@ -96,9 +95,8 @@ public final class OverlayOutput: OverlayRendering {
         let entry = entries[key] ?? makeEntry(for: key, screen: screen)
         if entry.last == gains, entry.window.isVisible { return }
         entry.window.setFrame(screen.frame, display: false)
-        entry.dim.layer?.backgroundColor = NSColor(white: 0, alpha: colors.dimAlpha).cgColor
-        let t = colors.tint
-        entry.tint.layer?.backgroundColor = NSColor(red: t.r, green: t.g, blue: t.b, alpha: t.alpha).cgColor
+        entry.layer.layer?.backgroundColor =
+            NSColor(red: colors.r, green: colors.g, blue: colors.b, alpha: colors.alpha).cgColor
         entry.window.orderFrontRegardless()
         entry.last = gains
     }
@@ -135,16 +133,14 @@ public final class OverlayOutput: OverlayRendering {
         window.isReleasedWhenClosed = false
         let root = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
         root.autoresizingMask = [.width, .height]
-        func layer(_ v: NSView) -> NSView {
-            v.wantsLayer = true
-            v.autoresizingMask = [.width, .height]
-            root.addSubview(v)
-            return v
-        }
-        let dim = layer(NSView(frame: root.bounds))
-        let tint = layer(NSView(frame: root.bounds))
+        let layer = NSView(frame: root.bounds)
+        layer.wantsLayer = true
+        layer.autoresizingMask = [.width, .height]
+        root.addSubview(layer)
         window.contentView = root
-        let entry = Entry(window: window, dim: dim, tint: tint)
+        window.canHide = false
+        window.animationBehavior = .none
+        let entry = Entry(window: window, layer: layer)
         entries[key] = entry
         return entry
     }

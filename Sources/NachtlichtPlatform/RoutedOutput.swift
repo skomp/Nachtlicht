@@ -40,20 +40,29 @@ public final class RoutedOutput: DisplayOutput {
     public func apply(_ plan: [DisplayKey: ChannelGains]) {
         var gammaPlan = plan
         var routes: [DisplayKey: Route] = [:]
+        var overlayOps: [() -> Void] = []
+        var hideOps: [() -> Void] = []
         for d in gamma.displays {
             let r = routeOf(d)
             routes[d.key] = r
             switch r {
             case .overlay:
                 gammaPlan[d.key] = .identity  // the overlay does the work; gamma must not also tint
-                overlay.show(plan[d.key] ?? .identity, on: d.key)
+                let gains = plan[d.key] ?? .identity
+                overlayOps.append { [overlay] in overlay.show(gains, on: d.key) }
             case .gamma:
-                if lastRoutes[d.key] == .overlay { overlay.hide(d.key) }
+                if lastRoutes[d.key] == .overlay { hideOps.append { [overlay] in overlay.hide(d.key) } }
             }
         }
-        for (key, old) in lastRoutes where old == .overlay && routes[key] == nil { overlay.hide(key) }
+        for (key, old) in lastRoutes where old == .overlay && routes[key] == nil {
+            hideOps.append { [overlay] in overlay.hide(key) }
+        }
         lastRoutes = routes
+        // Hide first (overlay -> gamma), so the two never stack.
+        for op in hideOps { op() }
+        // Gamma before show: a display that moves gamma -> overlay gets identity before the overlay appears.
         gamma.apply(gammaPlan)
+        for op in overlayOps { op() }
     }
 
     public func restoreAll() {
