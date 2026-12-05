@@ -33,11 +33,23 @@ final class TempDirs: @unchecked Sendable {
 
 @MainActor
 struct AppModelTests {
-    private func tempStore() -> ConfigStore {
+    private func tempDir() -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("nachtlicht-ui-\(UUID().uuidString)")
         TempDirs.shared.add(dir)
-        return ConfigStore(directory: dir)
+        return dir
+    }
+
+    private func tempStore() -> ConfigStore {
+        ConfigStore(directory: tempDir())
+    }
+
+    /// The bytes and file number of config.json; an atomic rewrite changes the file number.
+    private func fileSnapshot(_ dir: URL) throws -> (data: Data, fileNumber: Int) {
+        let url = dir.appendingPathComponent("config.json")
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        let number = try #require(attrs[.systemFileNumber] as? Int)
+        return (try Data(contentsOf: url), number)
     }
 
     @Test func appliesOnSend() {
@@ -132,9 +144,9 @@ struct AppModelTests {
 
     /// Automatic mode with Berlin location, saved before the model loads it.
     private func berlinModel(
-        _ clock: Box<Date>, _ out: FakeOutput, animationDuration: TimeInterval
+        _ clock: Box<Date>, _ out: FakeOutput, animationDuration: TimeInterval, directory: URL? = nil
     ) throws -> AppModel {
-        let store = tempStore()
+        let store = ConfigStore(directory: directory ?? tempDir())
         var config = NachtlichtConfig.defaults
         config.automatic = true
         config.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
@@ -395,6 +407,112 @@ struct AppModelTests {
         #expect(model.isAnimating)
         model.stepAnimation(now: 101)
         #expect(out.applied.last == model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal))
+    }
+
+    // MARK: - Final-review fixes
+
+    /// I-1: a fade step changes no config, so it must not rewrite config.json every 15 s.
+    @Test func evaluateInsideFadeDoesNotSave() async throws {
+        let dir = tempDir()
+        let clock = Box(Self.date(22, 22, 30))
+        let model = try berlinModel(clock, FakeOutput(), animationDuration: 0, directory: dir)
+        model.start()
+        let before = try fileSnapshot(dir)
+        clock.value = Self.date(22, 22, 45)
+        model.send(.evaluate)
+        #expect(target(model, clock.value).transitioningTo == .night)
+        #expect(!model.saveIsPending)
+        try await Task.sleep(for: .milliseconds(700))  // past the 0.5 s debounce
+        let after = try fileSnapshot(dir)
+        #expect(after.data == before.data)
+        #expect(after.fileNumber == before.fileNumber)  // not rewritten
+    }
+
+    /// I-1: an evaluate that does change the config (an expired disable is cleared) still saves.
+    @Test func evaluateThatChangesConfigSaves() throws {
+        let dir = tempDir()
+        let clock = Box(Self.date(12))
+        let model = try berlinModel(clock, FakeOutput(), animationDuration: 0, directory: dir)
+        model.start()
+        model.send(.disable(.minutes(15)))
+        model.flushPendingSave()
+        clock.value = Self.date(12, 15)
+        model.send(.evaluate)
+        #expect(model.saveIsPending)
+        model.flushPendingSave()
+        #expect(ConfigStore(directory: dir).load().config.disabledUntil == nil)
+    }
+
+    /// M-1: after sleep the wall-clock timer can fire before didWake. A late evaluate is not animated,
+    /// because the gains on screen are stale.
+    @Test func lateEvaluateIsImmediate() throws {
+        let clock = Box(Self.date(22, 22, 30))  // in the night fade: gains are not identity
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.disable(.minutes(15)))
+        model.stepAnimation(now: 101)
+        #expect(model.scheduledEvaluation == Self.date(22, 37, 30))
+        clock.value = Self.date(23, 30)  // woke hours later: disabled -> automatic
+        let before = out.applied.count
+        model.send(.evaluate)
+        #expect(!model.isAnimating)
+        #expect(out.applied.count == before + 1)
+        #expect(out.applied.last == model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal))
+    }
+
+    /// M-1: up to 5 s late still counts as on time, so a status change is animated.
+    @Test func slightlyLateEvaluateStillAnimates() throws {
+        let clock = Box(Self.date(22, 22, 30))  // in the night fade: gains are not identity
+        let out = FakeOutput()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.disable(.minutes(15)))
+        model.stepAnimation(now: 101)
+        clock.value = Self.date(22, 37, 34)
+        model.send(.evaluate)
+        #expect(model.isAnimating)
+    }
+
+    /// M-3: the owner's real M1 file loads as Manual mode, is applied once, and is not rewritten.
+    @Test func ownersM1FileStartsUnchanged() throws {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json = #"{"disabledIndefinitely":false,"disabledUntil":"2026-12-05T16:34:17Z","manual":{"brightness":0.34721403301886794,"deepRed":0,"kelvin":1344.3722345132742},"safetyFloor":0.03,"schemaVersion":1}"#
+        try Data(json.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let before = try fileSnapshot(dir)
+        let now = Date(timeIntervalSince1970: 1_796_490_000.3)  // 2026-12-05 17:00:00.3 UTC, after disabledUntil
+        let out = FakeOutput()
+        let model = AppModel(
+            store: ConfigStore(directory: dir), output: out, clock: { now }, calendar: Self.berlinCal,
+            startDisabled: false)
+        #expect(!model.state.config.automatic)
+        model.start()
+        let expected = gains(
+            for: DisplayAdjustment(kelvin: 1344.3722345132742, deepRed: 0, brightness: 0.34721403301886794),
+            floor: 0.03)
+        #expect(out.applied == [expected])
+        #expect(model.armedEvaluationTimers == 0)
+        #expect(!model.saveIsPending)
+        let after = try fileSnapshot(dir)
+        #expect(after.data == before.data)
+        #expect(after.fileNumber == before.fileNumber)
+    }
+
+    /// M-4: the popover and menu bar icon read "disabled" at the model clock, not the wall clock.
+    @Test func isDisabledNowUsesModelClock() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000.7)
+        let clock = Box(start)
+        let model = AppModel(
+            store: tempStore(), output: FakeOutput(), clock: { clock.value }, startDisabled: false,
+            animationDuration: 0)
+        model.start()
+        model.send(.disable(.minutes(15)))
+        #expect(model.isDisabledNow)
+        clock.value = start.addingTimeInterval(16 * 60)
+        #expect(!model.isDisabledNow)
     }
 
     @Test func statusAndDisplayedAdjustment() throws {

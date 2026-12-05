@@ -19,7 +19,7 @@ struct PopoverView: View {
     }
 
     var body: some View {
-        let disabled = model.state.isDisabled(at: .now)
+        let disabled = model.isDisabledNow
         let clamped = effectiveBrightness > manual.brightness + 0.0005
         VStack(alignment: .leading, spacing: 12) {
             let status = model.status

@@ -31,6 +31,8 @@ public final class AppModel {
     @ObservationIgnored private(set) var scheduledEvaluation: Date?
     /// 1 while the evaluation timer is armed, else 0. There is never more than one.
     var armedEvaluationTimers: Int { timer == nil ? 0 : 1 }
+    /// True while a debounced save is pending.
+    var saveIsPending: Bool { pendingSave != nil }
 
     // MARK: Animation state
 
@@ -103,6 +105,12 @@ public final class AppModel {
         return state.status(at: clock(), calendar: calendar)
     }
 
+    /// Whether the app is disabled at the injected clock, for the popover and the menu bar icon.
+    public var isDisabledNow: Bool {
+        _ = lastEvaluated  // observe timer refreshes explicitly
+        return state.isDisabled(at: clock())
+    }
+
     /// The values for the sliders: the effective adjustment (during a fade, the interpolated schedule
     /// value). While disabled: the values that would apply if enabled.
     public var displayedAdjustment: DisplayAdjustment {
@@ -118,8 +126,13 @@ public final class AppModel {
         applyAndSchedule(now: clock(), mode: .immediate)
     }
 
+    /// An `.evaluate` this much later than the timer's date is treated as immediate: after sleep the
+    /// wall-clock timer can fire before `didWake`, and the gains on screen may be stale.
+    static let lateEvaluationTolerance: TimeInterval = 5
+
     public func send(_ event: AppEvent) {
         let now = clock()
+        let configBefore = state.config
         state.reduce(event, now: now, calendar: calendar)
         switch event {
         case .emergencyReset:
@@ -133,12 +146,14 @@ public final class AppModel {
             applyAndSchedule(now: now, mode: .animated)
         case .evaluate:
             lastEvaluated = now
-            applyAndSchedule(now: now, mode: .evaluate)
+            let late = scheduledEvaluation.map { now.timeIntervalSince($0) > Self.lateEvaluationTolerance } ?? false
+            applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
         case .setKelvin, .setBrightness, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry:
             applyAndSchedule(now: now, mode: .immediate)
         }
-        scheduleSave()
+        // Fade steps change nothing persistent; only a changed config is written.
+        if state.config != configBefore { scheduleSave() }
     }
 
     /// Re-applies after a system event. Never animated: the screen may be untinted right now.
