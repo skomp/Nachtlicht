@@ -7,10 +7,13 @@ private let log = Logger(subsystem: "local.nachtlicht", category: "Lifecycle")
 @MainActor
 public enum Lifecycle {
     private static var signalSources: [any DispatchSourceSignal] = []
+    private static var installed = false
     private static var terminationObserver: (any NSObjectProtocol)?
 
     /// Restores gamma on SIGTERM/SIGINT (then exits) and on normal app termination.
     public static func installTerminationRestore(_ output: DisplayOutput) {
+        guard !installed else { return }
+        installed = true
         for sig in [SIGTERM, SIGINT] {
             signal(sig, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
@@ -31,8 +34,9 @@ public enum Lifecycle {
         }
     }
 
-    /// True when Shift is held at the time of reading (call at startup).
-    public static var launchedWithShift: Bool {
+    /// Live state: true while Shift is held right now. The app must read it once during launch
+    /// to decide whether it was launched with Shift held.
+    public static var isShiftHeldNow: Bool {
         NSEvent.modifierFlags.contains(.shift)
     }
 }

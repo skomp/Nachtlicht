@@ -52,21 +52,37 @@ public final class GammaTableOutput: DisplayOutput {
                 continue
             }
             let n = Int(samples)
+            let maxEntry = (r.prefix(n) + g.prefix(n) + b.prefix(n)).max() ?? 0
+            guard maxEntry > 0.01 else {
+                log.error("Skipping display \(id): base table is black (max entry \(maxEntry))")
+                continue
+            }
             displays.append(Display(id: id, base: TransferTable(
                 r: Array(r.prefix(n)), g: Array(g.prefix(n)), b: Array(b.prefix(n)))))
         }
     }
 
     public func apply(_ gains: ChannelGains) {
+        guard gains.r.isFinite, gains.g.isFinite, gains.b.isFinite else {
+            log.error("Ignoring non-finite gains")
+            return
+        }
         guard gains != lastApplied else { return }
+        var allSucceeded = true
         for display in displays {
             let t = encoded(base: display.base, gains: gains)
             let err = CGSetDisplayTransferByTable(display.id, UInt32(t.r.count), t.r, t.g, t.b)
             if err != .success {
+                allSucceeded = false
                 log.error("CGSetDisplayTransferByTable failed for display \(display.id): CGError \(err.rawValue)")
             }
         }
-        lastApplied = gains
+        if allSucceeded { lastApplied = gains }
+    }
+
+    /// Forgets the last applied gains so the next `apply` always writes (call after wake).
+    public func invalidate() {
+        lastApplied = nil
     }
 
     public func restoreAll() {

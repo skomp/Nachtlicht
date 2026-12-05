@@ -5,6 +5,7 @@ import os
 private let log = Logger(subsystem: "local.nachtlicht", category: "EmergencyHotKey")
 
 /// Global hotkey (default control-option-command-0) that invokes `handler` on the main actor.
+/// The caller must retain it for the app's lifetime; deallocation unregisters the hotkey.
 @MainActor
 public final class EmergencyHotKey {
     private static var handlers: [UInt32: @MainActor () -> Void] = [:]
@@ -12,6 +13,8 @@ public final class EmergencyHotKey {
     private static var handlerInstalled = false
     fileprivate static let signature: OSType = 0x4E4C_4B59  // 'NLKY'
 
+    /// False when registration failed (for example the key is taken).
+    public private(set) var isRegistered = false
     private var hotKeyRef: EventHotKeyRef?
     private let id: UInt32
 
@@ -31,6 +34,7 @@ public final class EmergencyHotKey {
             &ref)
         if status == noErr, let ref {
             hotKeyRef = ref
+            isRegistered = true
             Self.handlers[id] = handler
         } else {
             log.error("RegisterEventHotKey failed (OSStatus \(status)); key may be taken")
