@@ -23,8 +23,8 @@ public final class AppModel {
     @ObservationIgnored private var systemEvents: SystemEvents?
     @ObservationIgnored private var frontmostObserver: FrontmostAppObserver?
     @ObservationIgnored private var terminationObserver: (any NSObjectProtocol)?
-    /// True once the live app has tried to register the hotkeys.
-    @ObservationIgnored public private(set) var hotKeyAttempted = false
+    /// True once the live app has tried to register the hotkeys. Observable, so `hotKeyRegistered` refreshes.
+    public private(set) var hotKeyAttempted = false
     /// Actions whose hotkey failed to register in the last attempt. Observable, so Settings refreshes.
     public private(set) var shortcutFailures: Set<ShortcutAction> = []
     /// True when the emergency reset runs on the default combo instead of the bound one.
@@ -174,19 +174,28 @@ public final class AppModel {
             .stepDimmer, .toggleDeepRed:
             applyAndSchedule(now: now, mode: .animated)
         case .frontmostAppChanged:
-            // Entering or leaving an exception is a jump; switching between other apps changes nothing.
+            // Entering or leaving an exception is a jump. Switching between other apps (or between two
+            // excepted apps) changes no gains: apply nothing, keep the timer. `status` is computed from
+            // `state`, so it still names the new app. The reduce may have cleared an expired disable or
+            // override; then re-apply as before.
             let changed = (before.activeException != nil) != (state.activeException != nil)
-            applyAndSchedule(now: now, mode: changed ? .animated : .followAnimation)
+            if changed {
+                applyAndSchedule(now: now, mode: .animated)
+            } else if state.config != before.config {
+                applyAndSchedule(now: now, mode: .followAnimation)
+            } else {
+                return
+            }
         case .evaluate:
             lastEvaluated = now
             let late = scheduledEvaluation.map { now.timeIntervalSince($0) > Self.lateEvaluationTolerance } ?? false
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
-            .setLocation, .setOverrideExpiry, .selectDisplay, .setSyncDisplays, .setDisplayExcluded,
+            .setLocation, .setOverrideExpiry, .setSyncDisplays, .setDisplayExcluded,
             .setDisplayRenderer, .rememberDisplay, .addException, .removeException:
             applyAndSchedule(now: now, mode: .immediate)
-        case .setShortcut:
-            // No gains change: re-apply without cutting a running jump short.
+        case .selectDisplay, .setShortcut:
+            // No gains change (Ruling M3-10 for selectDisplay): re-apply without cutting a running jump short.
             applyAndSchedule(now: now, mode: .followAnimation)
         }
         // Fade steps change nothing persistent; only a changed config is written.
@@ -215,7 +224,7 @@ public final class AppModel {
     func registerShortcuts() {
         guard let registrar = shortcutRegistrar else { return }
         let result = registrar(state.config.shortcuts)
-        hotKeyAttempted = true
+        if !hotKeyAttempted { hotKeyAttempted = true }
         if shortcutFailures != result.failed { shortcutFailures = result.failed }
         if emergencyFellBack != result.emergencyFellBack { emergencyFellBack = result.emergencyFellBack }
     }

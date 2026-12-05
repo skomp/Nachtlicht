@@ -808,7 +808,7 @@ struct AppModelTests {
         let count = out.plans.count
         model.send(.selectDisplay("B"))
         #expect(!model.isAnimating)
-        #expect(out.plans.count == count + 1)
+        #expect(out.plans.count == count + 1)  // idle: applied once, no frames
         #expect(model.state.selectedDisplay == "B")
     }
 
@@ -940,11 +940,79 @@ struct AppModelTests {
     @Test func eventsBeforeStartApplyNothing() throws {
         let out = twoDisplays()
         let model = try manualModel(out)
-        model.send(.frontmostAppChanged("com.apple.finder"))
+        model.send(.addException(Self.photoshop))
+        model.send(.frontmostAppChanged(Self.photoshop.bundleID))
         #expect(out.plans.isEmpty)
         #expect(model.armedEvaluationTimers == 0)
         model.start()
-        #expect(out.plans.count == 1)
+        #expect(out.plans == [["A": .identity, "B": .identity]])
+        #expect(model.status == .exception(appName: "Photoshop"))
+        #expect(!model.isAnimating)
+    }
+
+    /// Switching between apps that are not exceptions does nothing while idle: no apply, no timer re-arm.
+    @Test func frontmostChangeWithoutExceptionChangeIsIdleNoOp() throws {
+        let clock = Box(Self.date(22, 22, 30))  // in a fade, so an evaluation timer is armed
+        let out = twoDisplays()
+        let model = try berlinModel(clock, out, animationDuration: 0.6)
+        model.start()
+        let plans = out.plans.count
+        let scheduled = model.scheduledEvaluation
+        #expect(scheduled != nil)
+        #expect(model.armedEvaluationTimers == 1)
+        clock.value = Self.date(22, 22, 37)
+        model.send(.frontmostAppChanged("com.apple.finder"))
+        model.send(.frontmostAppChanged("com.apple.Safari"))
+        #expect(out.plans.count == plans)
+        #expect(model.scheduledEvaluation == scheduled)
+        #expect(model.armedEvaluationTimers == 1)
+        #expect(model.state.frontmostBundleID == "com.apple.Safari")
+    }
+
+    /// Switching between two excepted apps applies nothing, but the status names the new app.
+    @Test func switchingBetweenExceptedAppsUpdatesStatus() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.start()
+        let lightroom = AppException(bundleID: "com.adobe.Lightroom", name: "Lightroom")
+        model.send(.addException(Self.photoshop))
+        model.send(.addException(lightroom))
+        model.send(.frontmostAppChanged(Self.photoshop.bundleID))
+        model.stepAnimation(now: .infinity)
+        #expect(model.status == .exception(appName: "Photoshop"))
+        let plans = out.plans.count
+        model.send(.frontmostAppChanged(lightroom.bundleID))
+        #expect(model.status == .exception(appName: "Lightroom"))
+        #expect(out.plans.count == plans)
+        #expect(!model.isAnimating)
+    }
+
+    /// Ruling M3-10: selecting a display changes no gains, so it does not cut a running fade short.
+    @Test func selectDisplayDoesNotCutAFadeShort() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setSyncDisplays(false))
+        model.send(.disable(.indefinitely))
+        model.stepAnimation(now: 100.3)
+        let mid = out.plans.last!
+        model.send(.selectDisplay("B"))
+        #expect(model.isAnimating)
+        #expect(out.plans.last == mid)
+        model.stepAnimation(now: 100.7)
+        #expect(out.plans.last == ["A": .identity, "B": .identity])
+    }
+
+    /// `hotKeyRegistered` refreshes observers even when the first attempt has no failures.
+    @Test func hotKeyRegisteredIsObservable() throws {
+        let model = try manualModel(twoDisplays())
+        model.shortcutRegistrar = { _ in AppModel.ShortcutRegistration(failed: [], emergencyFellBack: false) }
+        let changed = Box(false)
+        withObservationTracking { _ = model.hotKeyRegistered } onChange: { changed.value = true }
+        model.registerShortcuts()
+        #expect(changed.value)
+        #expect(model.hotKeyRegistered)
     }
 }
 
