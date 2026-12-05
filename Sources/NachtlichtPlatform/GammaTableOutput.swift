@@ -9,10 +9,14 @@ private let log = Logger(subsystem: "local.nachtlicht", category: "GammaTableOut
 public protocol DisplayOutput: AnyObject, Sendable {
     func apply(_ gains: ChannelGains)
     func restoreAll()
+    /// Forgets the last applied gains so the next `apply` always writes (call after wake).
+    func invalidate()
+    /// Restores ColorSync, re-reads displays and base tables, then invalidates (call after a display change).
+    func reloadDisplays()
 }
 
 /// Drives per-display gamma via `CGSetDisplayTransferByTable`.
-/// The display list is read once at init; hot-plug is not handled.
+/// The display list is read at init and again on `reloadDisplays()`.
 @MainActor
 public final class GammaTableOutput: DisplayOutput {
     private struct Display {
@@ -24,7 +28,13 @@ public final class GammaTableOutput: DisplayOutput {
     private var lastApplied: ChannelGains?
 
     public init() {
+        loadDisplays()
+    }
+
+    /// Restores ColorSync, then reads every online display and its base table (skipping unusable ones).
+    private func loadDisplays() {
         CGDisplayRestoreColorSyncSettings()
+        displays = []
 
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else {
@@ -86,9 +96,13 @@ public final class GammaTableOutput: DisplayOutput {
         if allSucceeded { lastApplied = gains }
     }
 
-    /// Forgets the last applied gains so the next `apply` always writes (call after wake).
     public func invalidate() {
         lastApplied = nil
+    }
+
+    public func reloadDisplays() {
+        loadDisplays()
+        invalidate()
     }
 
     public func restoreAll() {

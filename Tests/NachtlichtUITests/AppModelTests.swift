@@ -11,6 +11,10 @@ final class FakeOutput: DisplayOutput {
     var restoreCalls = 0
     func apply(_ gains: ChannelGains) { applied.append(gains) }
     func restoreAll() { restoreCalls += 1 }
+    var invalidateCalls = 0
+    var reloadCalls = 0
+    func invalidate() { invalidateCalls += 1 }
+    func reloadDisplays() { reloadCalls += 1 }
 }
 
 /// Collects temp directories and removes them at process exit.

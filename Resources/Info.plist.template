@@ -18,6 +18,10 @@
     <string>@VERSION@</string>
     <key>CFBundleVersion</key>
     <string>@VERSION@</string>
+    <key>NSLocationUsageDescription</key>
+    <string>Nachtlicht uses your approximate location once to compute sunrise and sunset. It never leaves your Mac.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Nachtlicht uses your approximate location once to compute sunrise and sunset. It never leaves your Mac.</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>LSUIElement</key>
