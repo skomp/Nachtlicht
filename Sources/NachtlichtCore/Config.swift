@@ -49,6 +49,16 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         self.shortcuts = shortcuts
     }
 
+    /// The config with every load-time invariant applied: clamped floor and expiry, and the emergency reset
+    /// always bound (it is the way out of a bad adjustment, so a missing binding is restored to the default).
+    public func normalized() -> NachtlichtConfig {
+        var c = self
+        c.safetyFloor = SafetyFloor.clamp(c.safetyFloor)
+        c.overrideExpiry = c.overrideExpiry.sanitized
+        if c.shortcuts[.emergencyReset] == nil { c.shortcuts[.emergencyReset] = Shortcuts.defaults[.emergencyReset] }
+        return c
+    }
+
     // Shortcuts are stored as an object keyed by action name (synthesised Codable would write an
     // alternating key/value array). Unknown action names are ignored. Fields added in v3 default when absent.
     private enum CodingKeys: String, CodingKey {

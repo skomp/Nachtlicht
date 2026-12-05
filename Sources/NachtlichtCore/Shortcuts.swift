@@ -26,7 +26,8 @@ public struct KeyCombo: Codable, Equatable, Hashable, Sendable {
         if modifiers & Self.optionKey != 0 { s += "⌥" }
         if modifiers & Self.shiftKey != 0 { s += "⇧" }
         if modifiers & Self.cmdKey != 0 { s += "⌘" }
-        return s + (Self.glyphs[keyCode] ?? "Key \(keyCode)")
+        if let glyph = Self.glyphs[keyCode] { return s + glyph }
+        return s.isEmpty ? "Key \(keyCode)" : "\(s) Key \(keyCode)"
     }
 
     // ANSI layout virtual key codes (Carbon HIToolbox/Events.h).

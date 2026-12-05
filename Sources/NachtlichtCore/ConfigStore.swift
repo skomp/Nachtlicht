@@ -34,13 +34,11 @@ public struct ConfigStore: Sendable {
         case NachtlichtConfig.currentSchemaVersion: decoded = try? decoder.decode(NachtlichtConfig.self, from: data)
         default: decoded = nil
         }
-        guard var config = decoded else {
+        guard let decodedConfig = decoded else {
             backUp()
             return (.defaults, true)
         }
-        config.safetyFloor = SafetyFloor.clamp(config.safetyFloor)
-        config.overrideExpiry = config.overrideExpiry.sanitized
-        return (config, false)
+        return (decodedConfig.normalized(), false)
     }
 
     public func save(_ config: NachtlichtConfig) throws {

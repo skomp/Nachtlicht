@@ -115,6 +115,45 @@ private func write(_ text: String, to dir: URL) throws {
         #expect(result.config.shortcuts[.cooler] == Shortcuts.defaults[.cooler])
     }
 
+    @Test func emergencyResetAlwaysBoundAfterLoad() throws {
+        let reset = Shortcuts.defaults[.emergencyReset]
+        let cases = [
+            "{}",
+            "{\"teleport\":{\"keyCode\":1,\"modifiers\":2}}",
+            "{\"warmer\":{\"keyCode\":40,\"modifiers\":256}}",
+        ]
+        for object in cases {
+            let dir = tempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let store = ConfigStore(directory: dir)
+            try store.save(.defaults)
+            var text = try String(contentsOf: dir.appendingPathComponent("config.json"), encoding: .utf8)
+            let start = try #require(text.range(of: "\"shortcuts\" : {"))
+            let end = try #require(text.range(of: "\n  }", range: start.upperBound..<text.endIndex))
+            text.replaceSubrange(start.lowerBound..<end.upperBound, with: "\"shortcuts\" : \(object)")
+            try write(text, to: dir)
+            let result = store.load()
+            #expect(!result.recovered, "\(object)")
+            #expect(result.config.shortcuts[.emergencyReset] == reset, "\(object)")
+            #expect(result.config.shortcuts[.cooler] == nil, "\(object)")
+        }
+    }
+
+    @Test func v2MigrationClampsValues() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let text = Self.v2JSON
+            .replacingOccurrences(of: "\"safetyFloor\":0.04", with: "\"safetyFloor\":0")
+            .replacingOccurrences(of: "{\"nextProfileChange\":{}}", with: "{\"afterMinutes\":{\"_0\":0}}")
+        #expect(text.contains("\"safetyFloor\":0,") && text.contains("afterMinutes"))
+        try write(text, to: dir)
+        let result = ConfigStore(directory: dir).load()
+        #expect(!result.recovered)
+        #expect(result.config.schemaVersion == 3)
+        #expect(result.config.safetyFloor == 0.01)
+        #expect(result.config.overrideExpiry == .afterMinutes(1))
+    }
+
     @Test func displayStrings() {
         #expect(Shortcuts.defaults[.emergencyReset]?.displayString == "⌃⌥⌘0")
         #expect(Shortcuts.defaults[.warmer]?.displayString == "⌃⌥⌘←")
@@ -124,7 +163,7 @@ private func write(_ text: String, to dir: URL) throws {
         #expect(Shortcuts.defaults[.toggleDeepRed]?.displayString == "⌃⌥⌘D")
         #expect(Shortcuts.defaults[.toggleDisable]?.displayString == "⌃⌥⌘P")
         #expect(KeyCombo(keyCode: 0x28, modifiers: 0x200 | 0x100).displayString == "⇧⌘K")
-        #expect(KeyCombo(keyCode: 0x7A, modifiers: 0x100).displayString == "⌘Key 122")
+        #expect(KeyCombo(keyCode: 0x7A, modifiers: 0x100).displayString == "⌘ Key 122")
     }
 
     @Test func defaultsV3() {
