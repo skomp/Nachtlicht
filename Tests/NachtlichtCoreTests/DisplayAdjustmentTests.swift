@@ -55,6 +55,9 @@ private func near(_ a: Double, _ b: Double, _ tol: Double = 1e-9) -> Bool { abs(
         }
         #expect(g(-0.3, 1.6) == g(0, 1))
         #expect(g(1.4, 1.6) == g(1, 1))
+        let low = gains(for: DisplayAdjustment(kelvin: 100, deepRed: 0.37, brightness: 0.74), floor: 0.03)
+        let min = gains(for: DisplayAdjustment(kelvin: 500, deepRed: 0.37, brightness: 0.74), floor: 0.03)
+        #expect(low == min)
     }
 
     @Test func nonFiniteInputsAreNeutral() {
