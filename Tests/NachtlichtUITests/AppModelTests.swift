@@ -1,0 +1,71 @@
+import Foundation
+import NachtlichtCore
+import NachtlichtPlatform
+import Testing
+
+@testable import NachtlichtUI
+
+@MainActor
+final class FakeOutput: DisplayOutput {
+    var applied: [ChannelGains] = []
+    var restoreCalls = 0
+    func apply(_ gains: ChannelGains) { applied.append(gains) }
+    func restoreAll() { restoreCalls += 1 }
+}
+
+@MainActor
+struct AppModelTests {
+    private func tempStore() -> ConfigStore {
+        ConfigStore(
+            directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("nachtlicht-ui-\(UUID().uuidString)"))
+    }
+
+    @Test func appliesOnSend() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false)
+        model.start()
+        model.send(.setKelvin(6500))
+        model.send(.setBrightness(0.37))
+        let g = out.applied.last!
+        #expect(abs(g.r - 0.37) < 1e-6)
+        #expect(abs(g.g - 0.37) < 1e-6)
+        #expect(abs(g.b - 0.37) < 1e-6)
+    }
+
+    @Test func startDisabledAppliesIdentity() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: true)
+        #expect(out.applied.isEmpty)
+        model.start()
+        #expect(out.applied.first == .identity)
+        #expect(model.state.isDisabled(at: Date()))
+    }
+
+    @Test func emergencyResetSavesImmediately() {
+        let store = tempStore()
+        let model = AppModel(store: store, output: FakeOutput(), startDisabled: false)
+        model.start()
+        model.send(.emergencyReset)
+        #expect(store.load().config.disabledIndefinitely)
+    }
+
+    @Test func timerRequestedForExpiry() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000.7)
+        let model = AppModel(
+            store: tempStore(), output: FakeOutput(), clock: { now }, startDisabled: false)
+        model.start()
+        #expect(model.scheduledEvaluation == nil)
+        model.send(.disable(.minutes(15)))
+        #expect(model.scheduledEvaluation == now.addingTimeInterval(15 * 60))
+    }
+
+    @Test func debouncedSaveFlushes() {
+        let store = tempStore()
+        let model = AppModel(store: store, output: FakeOutput(), startDisabled: false)
+        model.start()
+        model.send(.setBrightness(0.74))
+        model.flushPendingSave()
+        #expect(store.load().config.manual.brightness == 0.74)
+    }
+}
