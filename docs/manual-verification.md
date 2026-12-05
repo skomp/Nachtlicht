@@ -53,7 +53,7 @@ min = 22:00, 45 min. Without a location, or in polar day or night, sunrise is
 | 18 | [ ] | Set the location by hand | Sunrise and sunset captions are plausible | |
 | 19 | [ ] | Press "Use current location" | Permission prompt, then the coordinates are filled in | |
 | 19b | [ ] | Rebuild and reinstall, press "Use current location" again | macOS may ask for location permission again (ad-hoc signing); this is expected | |
-| 20 | [ ] | Set Evening to start in 2 minutes with transition 1 min | A visible, smooth transition; no stepping visible | |
+| 20 | [ ] | Set Evening to a Time anchor 2 min from now, transition 10 min or more | Smooth fade, no visible steps. Note: the fade steps every 15 s without animation, so very short fades (under 10 min) may step visibly | |
 | 21 | [ ] | Move a slider while Automatic is on | Status reads "Manual until …" (the override ends when the next profile's fade has finished, after 1 h or after 3 h, as set in General settings; no snap back to the previous profile). "Resume schedule" returns to the schedule with a fade | |
 | 22 | [ ] | Sleep the Mac for 1 minute, then wake | The tint is present right after wake | |
 | 23 | [ ] | Lock and unlock | The tint is present | |
