@@ -68,6 +68,12 @@ public final class GammaTableOutput: DisplayOutput {
             return
         }
         guard gains != lastApplied else { return }
+        if gains == .identity {
+            // Identity means "no adjustment": hand control back to ColorSync rather than writing a cached table.
+            restoreAll()
+            lastApplied = .identity
+            return
+        }
         var allSucceeded = true
         for display in displays {
             let t = encoded(base: display.base, gains: gains)

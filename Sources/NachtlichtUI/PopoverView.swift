@@ -23,6 +23,12 @@ struct PopoverView: View {
             Text(status(disabled: disabled))
                 .font(.headline)
 
+            if disabled {
+                Text("Changes apply when enabled")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             VStack(alignment: .leading) {
                 Text("≈ \(Int(manual.kelvin.rounded())) K (nominal)")
                 Slider(
@@ -54,6 +60,12 @@ struct PopoverView: View {
                 isOn: Binding(get: { manual.deepRed > 0.5 }, set: { model.send(.setDeepRed($0)) })
             )
             .accessibilityLabel("Deep red")
+
+            if model.hotKeyAttempted && !model.hotKeyRegistered {
+                Text("Emergency shortcut unavailable")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
 
             Divider()
 

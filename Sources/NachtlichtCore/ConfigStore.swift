@@ -17,7 +17,10 @@ public struct ConfigStore: Sendable {
     /// left in place and copied to `config.json.corrupt`.
     public func load() -> (config: NachtlichtConfig, recovered: Bool) {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return (.defaults, false) }
-        guard let data = try? Data(contentsOf: fileURL) else { return (.defaults, true) }
+        guard let data = try? Data(contentsOf: fileURL) else {
+            backUp()
+            return (.defaults, true)
+        }
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

@@ -2,8 +2,23 @@ import Foundation
 import Testing
 @testable import NachtlichtCore
 
+private final class TempDirs: @unchecked Sendable {
+    static let shared = TempDirs()
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    private init() { atexit { TempDirs.shared.cleanUp() } }
+    func add(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
+    func cleanUp() {
+        lock.lock(); defer { lock.unlock() }
+        for url in urls { try? FileManager.default.removeItem(at: url) }
+        urls = []
+    }
+}
+
 private func freshDirectory() -> URL {
-    FileManager.default.temporaryDirectory.appendingPathComponent("nachtlicht-\(UUID().uuidString)")
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nachtlicht-\(UUID().uuidString)")
+    TempDirs.shared.add(dir)
+    return dir
 }
 
 private func write(_ text: String, to dir: URL) throws {

@@ -13,12 +13,27 @@ final class FakeOutput: DisplayOutput {
     func restoreAll() { restoreCalls += 1 }
 }
 
+/// Collects temp directories and removes them at process exit.
+final class TempDirs: @unchecked Sendable {
+    static let shared = TempDirs()
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    private init() { atexit { TempDirs.shared.cleanUp() } }
+    func add(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
+    func cleanUp() {
+        lock.lock(); defer { lock.unlock() }
+        for url in urls { try? FileManager.default.removeItem(at: url) }
+        urls = []
+    }
+}
+
 @MainActor
 struct AppModelTests {
     private func tempStore() -> ConfigStore {
-        ConfigStore(
-            directory: FileManager.default.temporaryDirectory
-                .appendingPathComponent("nachtlicht-ui-\(UUID().uuidString)"))
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nachtlicht-ui-\(UUID().uuidString)")
+        TempDirs.shared.add(dir)
+        return ConfigStore(directory: dir)
     }
 
     @Test func appliesOnSend() {
@@ -50,6 +65,17 @@ struct AppModelTests {
         model.start()
         model.send(.emergencyReset)
         #expect(store.load().config.disabledIndefinitely)
+    }
+
+    @Test func emergencyResetRestoresEvenWhenAlreadyDisabled() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: true)
+        model.start()
+        let before = out.restoreCalls
+        model.send(.emergencyReset)
+        #expect(out.restoreCalls >= before + 1)
+        #expect(!model.hotKeyRegistered)
+        #expect(!model.hotKeyAttempted)
     }
 
     @Test func timerRequestedForExpiry() {
