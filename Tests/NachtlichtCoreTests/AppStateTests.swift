@@ -14,8 +14,23 @@ private func berlinDate(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int) -> D
 
 private let now = berlinDate(2027, 1, 12, 21, 7)
 
+/// Manual mode, as in M1.
 private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
-    var s = AppState(config: .defaults)
+    var cfg = NachtlichtConfig.defaults
+    cfg.automatic = false
+    var s = AppState(config: cfg)
+    for e in events { s.reduce(e, now: t, calendar: berlin) }
+    return s
+}
+
+private let winterNoon = berlinDate(2026, 12, 21, 12, 0)
+
+/// Automatic mode with the default schedule and the Berlin location.
+private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: OverrideExpiry = .nextProfileChange) -> AppState {
+    var cfg = NachtlichtConfig.defaults
+    cfg.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
+    cfg.overrideExpiry = expiry
+    var s = AppState(config: cfg)
     for e in events { s.reduce(e, now: t, calendar: berlin) }
     return s
 }
@@ -35,7 +50,7 @@ private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
     @Test func deepRedToggle() {
         let on = state(.setDeepRed(true))
         #expect(on.config.manual.deepRed == 1)
-        let g = on.effectiveGains(at: now)
+        let g = on.effectiveGains(at: now, calendar: berlin)
         #expect(g.g == 0 && g.b == 0)
         #expect(state(.setDeepRed(true), .setDeepRed(false)).config.manual.deepRed == 0)
     }
@@ -65,14 +80,14 @@ private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
     @Test func indefinite() {
         let s = state(.disable(.indefinitely))
         #expect(s.isDisabled(at: now.addingTimeInterval(400 * 86400)))
-        #expect(s.nextEvaluationDate(after: now) == nil)
+        #expect(s.nextEvaluationDate(after: now, calendar: berlin) == nil)
         #expect(s.config.disabledUntil == nil)
     }
 
     @Test func timedNextEvaluation() {
         let s = state(.disable(.minutes(15)))
-        #expect(s.nextEvaluationDate(after: now) == now.addingTimeInterval(900))
-        #expect(s.nextEvaluationDate(after: now.addingTimeInterval(900)) == nil)
+        #expect(s.nextEvaluationDate(after: now, calendar: berlin) == now.addingTimeInterval(900))
+        #expect(s.nextEvaluationDate(after: now.addingTimeInterval(900), calendar: berlin) == nil)
     }
 
     @Test func disableSwitchesMode() {
@@ -93,7 +108,7 @@ private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
     @Test func emergencyResetPersistsDisabled() {
         let s = state(.setKelvin(500), .setDeepRed(true), .setBrightness(0), .emergencyReset)
         #expect(s.config.disabledIndefinitely)
-        #expect(s.effectiveGains(at: now) == .identity)
+        #expect(s.effectiveGains(at: now, calendar: berlin) == .identity)
         #expect(s.config.manual == DisplayAdjustment(kelvin: 500, deepRed: 1, brightness: 0))
     }
 
@@ -105,11 +120,11 @@ private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
 
     @Test func effectiveGainsAppliesFloor() {
         var s = state(.setBrightness(0))
-        let l1 = luminance(s.effectiveGains(at: now))
+        let l1 = luminance(s.effectiveGains(at: now, calendar: berlin))
         #expect(l1 > 0)
         #expect(abs(l1 - 0.03) < 1e-6)
         s.reduce(.setSafetyFloor(0.11), now: now, calendar: berlin)
-        #expect(abs(luminance(s.effectiveGains(at: now)) - 0.11) < 1e-6)
+        #expect(abs(luminance(s.effectiveGains(at: now, calendar: berlin)) - 0.11) < 1e-6)
         #expect(s.config.manual.brightness == 0)
     }
 
@@ -124,9 +139,150 @@ private func state(_ events: AppEvent..., at t: Date = now) -> AppState {
 
     @Test func staleExpiryWithoutEvaluate() {
         var cfg = NachtlichtConfig.defaults
+        cfg.automatic = false
         cfg.disabledUntil = now.addingTimeInterval(-60)
         let s = AppState(config: cfg)
         #expect(!s.isDisabled(at: now))
-        #expect(s.effectiveGains(at: now) == gains(for: cfg.manual, floor: cfg.safetyFloor))
+        #expect(s.effectiveGains(at: now, calendar: berlin) == gains(for: cfg.manual, floor: cfg.safetyFloor))
+    }
+
+    // MARK: - Automatic mode
+
+    private func eveningStart(_ s: AppState, on t: Date) -> Date {
+        Schedule.profileStarts(on: t, schedule: s.config.schedule, calendar: berlin)
+            .first { $0.kind == .evening }!.start
+    }
+
+    @Test func automaticFollowsSchedule() {
+        let s = auto()
+        #expect(s.effectiveAdjustment(at: winterNoon, calendar: berlin)?.kelvin == 6500)
+        guard case .automatic(let target) = s.status(at: winterNoon, calendar: berlin) else {
+            Issue.record("expected .automatic"); return
+        }
+        #expect(target.activeProfile == .day)
+    }
+
+    @Test func sliderCreatesOverrideUntilNextProfile() {
+        let s = auto(.setKelvin(2740))
+        let evening = eveningStart(s, on: winterNoon)
+        #expect(abs(evening.timeIntervalSince(berlinDate(2026, 12, 21, 15, 53))) < 180)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .override(until: evening))
+        let adj = s.effectiveAdjustment(at: winterNoon, calendar: berlin)
+        #expect(adj?.kelvin == 2740)
+        #expect(adj?.brightness == 1.0)
+    }
+
+    @Test func overrideKeepsExpiryWhenEdited() {
+        let later = winterNoon.addingTimeInterval(600)
+        var s = auto(.setKelvin(2740))
+        let until = s.config.override?.expiresAt
+        s.reduce(.setBrightness(0.37), now: later, calendar: berlin)
+        #expect(s.config.override?.expiresAt == until)
+        #expect(s.config.override?.adjustment.brightness == 0.37)
+        #expect(s.config.override?.adjustment.kelvin == 2740)
+    }
+
+    @Test func overrideExpires() {
+        var s = auto(.setKelvin(2740))
+        let until = s.config.override!.expiresAt!
+        #expect(s.effectiveAdjustment(at: until.addingTimeInterval(-1), calendar: berlin)?.kelvin == 2740)
+        #expect(s.effectiveAdjustment(at: until, calendar: berlin)?.kelvin != 2740)
+        s.reduce(.evaluate, now: until, calendar: berlin)
+        #expect(s.config.override == nil)
+        guard case .automatic = s.status(at: until, calendar: berlin) else {
+            Issue.record("expected .automatic"); return
+        }
+    }
+
+    @Test func overrideNeverPolicy() {
+        let s = auto(.setKelvin(2740), expiry: .never)
+        #expect(s.config.override?.expiresAt == nil)
+        let far = winterNoon.addingTimeInterval(30 * 86400)
+        #expect(s.status(at: far, calendar: berlin) == .override(until: nil))
+        #expect(s.nextEvaluationDate(after: winterNoon, calendar: berlin) == nil)
+    }
+
+    @Test func overrideAfterMinutes() {
+        let s = auto(.setKelvin(2740), expiry: .afterMinutes(37))
+        let until = winterNoon.addingTimeInterval(37 * 60)
+        #expect(s.config.override?.expiresAt == until)
+        #expect(s.nextEvaluationDate(after: winterNoon, calendar: berlin) == until)
+    }
+
+    @Test func resumeClearsOverride() {
+        let s = auto(.setKelvin(2740), .resumeSchedule)
+        #expect(s.config.override == nil)
+        #expect(s.effectiveAdjustment(at: winterNoon, calendar: berlin)?.kelvin == 6500)
+        let t = auto(.setKelvin(2740), .setAutomatic(true))
+        #expect(t.config.override == nil)
+    }
+
+    @Test func manualModeLikeM1() {
+        let s = auto(.setAutomatic(false), .setKelvin(2740))
+        #expect(s.config.manual.kelvin == 2740)
+        #expect(s.config.override == nil)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .manual)
+        #expect(s.effectiveAdjustment(at: winterNoon, calendar: berlin)?.kelvin == 2740)
+        let t = auto(.setKelvin(2740), .setAutomatic(false))
+        #expect(t.config.override == nil)
+    }
+
+    @Test func disableBeatsOverride() {
+        let s = auto(.setKelvin(2740), .disable(.minutes(10)))
+        #expect(s.effectiveAdjustment(at: winterNoon, calendar: berlin) == nil)
+        #expect(s.effectiveGains(at: winterNoon, calendar: berlin) == .identity)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .disabled(until: winterNoon.addingTimeInterval(600)))
+        #expect(s.nextEvaluationDate(after: winterNoon, calendar: berlin) == winterNoon.addingTimeInterval(600))
+        let t = auto(.disable(.indefinitely))
+        #expect(t.status(at: winterNoon, calendar: berlin) == .disabled(until: nil))
+        #expect(t.nextEvaluationDate(after: winterNoon, calendar: berlin) == nil)
+    }
+
+    @Test func slidersWhileDisabledEditOverride() {
+        let s = auto(.disable(.indefinitely), .setKelvin(2740))
+        #expect(s.config.override?.adjustment.kelvin == 2740)
+        let m = auto(.setAutomatic(false), .disable(.indefinitely), .setKelvin(2740))
+        #expect(m.config.manual.kelvin == 2740)
+    }
+
+    @Test func nextEvaluationInsideTransition() {
+        let t = berlinDate(2026, 12, 21, 22, 22).addingTimeInterval(30)
+        let s = auto(at: t)
+        #expect(s.nextEvaluationDate(after: t, calendar: berlin) == t.addingTimeInterval(15))
+    }
+
+    @Test func nextEvaluationStableIsScheduleUpdate() {
+        let s = auto()
+        let target = Schedule.target(at: winterNoon, schedule: s.config.schedule, calendar: berlin)
+        #expect(s.nextEvaluationDate(after: winterNoon, calendar: berlin) == target.nextUpdate)
+    }
+
+    @Test func overrideStartsFromFadeInProgress() {
+        let t = berlinDate(2026, 12, 21, 22, 22).addingTimeInterval(30)
+        let s = auto(.setBrightness(0.5), at: t)
+        let target = Schedule.target(at: t, schedule: s.config.schedule, calendar: berlin)
+        #expect(s.config.override?.adjustment.kelvin == target.adjustment.kelvin)
+        #expect(s.config.override?.adjustment.brightness == 0.5)
+    }
+
+    @Test func floorStillApplies() {
+        let s = auto(.setBrightness(0))
+        #expect(abs(luminance(s.effectiveGains(at: winterNoon, calendar: berlin)) - 0.03) < 1e-6)
+    }
+
+    @Test func scheduleEventsAreClamped() {
+        let p = ProfileSettings(
+            adjustment: DisplayAdjustment(kelvin: 3100, deepRed: 0, brightness: 0.8),
+            start: .sunset(offsetMinutes: 5000), transitionMinutes: 300)
+        let s = auto(.setProfile(.evening, p), .setBedtime(TimeOfDay(hour: 22, minute: 15)),
+                     .setWake(TimeOfDay(hour: 6, minute: 45)),
+                     .setLocation(GeoLocation(latitude: 40.7, longitude: -74.1)))
+        #expect(s.config.schedule.evening.transitionMinutes == 240)
+        #expect(s.config.schedule.evening.start == .sunset(offsetMinutes: 720))
+        #expect(s.config.schedule.bedtime == TimeOfDay(hour: 22, minute: 15))
+        #expect(s.config.schedule.wake == TimeOfDay(hour: 6, minute: 45))
+        #expect(s.config.schedule.location == GeoLocation(latitude: 40.7, longitude: -74.1))
+        #expect(auto(.setLocation(nil)).config.schedule.location == nil)
+        #expect(auto(.setOverrideExpiry(.afterMinutes(99999))).config.overrideExpiry == .afterMinutes(10_080))
     }
 }

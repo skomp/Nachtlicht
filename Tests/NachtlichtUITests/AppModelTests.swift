@@ -40,6 +40,7 @@ struct AppModelTests {
         let out = FakeOutput()
         let model = AppModel(store: tempStore(), output: out, startDisabled: false)
         model.start()
+        model.send(.setAutomatic(false))
         model.send(.setKelvin(6500))
         model.send(.setBrightness(0.37))
         let g = out.applied.last!
@@ -83,6 +84,7 @@ struct AppModelTests {
         let model = AppModel(
             store: tempStore(), output: FakeOutput(), clock: { now }, startDisabled: false)
         model.start()
+        model.send(.setAutomatic(false))
         #expect(model.scheduledEvaluation == nil)
         model.send(.disable(.minutes(15)))
         #expect(model.scheduledEvaluation == now.addingTimeInterval(15 * 60))
@@ -99,13 +101,14 @@ struct AppModelTests {
         model.resetAllSettings()
         #expect(model.state.config == .defaults)
         #expect(store.load().config == .defaults)
-        #expect(out.applied.last == AppState(config: .defaults).effectiveGains(at: Date()))
+        #expect(out.applied.last == AppState(config: .defaults).effectiveGains(at: Date(), calendar: .current))
     }
 
     @Test func debouncedSaveFlushes() {
         let store = tempStore()
         let model = AppModel(store: store, output: FakeOutput(), startDisabled: false)
         model.start()
+        model.send(.setAutomatic(false))
         model.send(.setBrightness(0.74))
         model.flushPendingSave()
         #expect(store.load().config.manual.brightness == 0.74)

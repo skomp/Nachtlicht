@@ -103,11 +103,11 @@ public final class AppModel {
     // MARK: Internals
 
     private func applyAndSchedule(now: Date) {
-        output.apply(state.effectiveGains(at: now))
+        output.apply(state.effectiveGains(at: now, calendar: calendar))
         timer?.cancel()
         timer = nil
         scheduledEvaluation = nil
-        guard let next = state.nextEvaluationDate(after: now) else { return }
+        guard let next = state.nextEvaluationDate(after: now, calendar: calendar) else { return }
         scheduledEvaluation = next
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.schedule(wallDeadline: .now() + max(next.timeIntervalSince(now), 0))
