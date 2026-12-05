@@ -26,6 +26,7 @@ private func tempDir() -> URL {
         #expect(result.config.safetyFloor == 0.03)
         #expect(!result.config.disabledIndefinitely)
         #expect(result.config.schedule == .defaults)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("config.json.corrupt").path))
         // Not written back until the next save.
         #expect(try String(contentsOf: dir.appendingPathComponent("config.json"), encoding: .utf8) == json)
     }
@@ -70,6 +71,36 @@ private func tempDir() -> URL {
         #expect(g.latitude == 90 && g.longitude == 0)
         #expect(ProfileSettings(adjustment: .neutral, start: .clock(t), transitionMinutes: 300).transitionMinutes == 240)
         #expect(ProfileSettings(adjustment: .neutral, start: .clock(t), transitionMinutes: -5).transitionMinutes == 0)
+    }
+
+    @Test func decodedValuesAreClamped() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var config = NachtlichtConfig.defaults
+        config.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
+        config.overrideExpiry = .afterMinutes(5)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        var text = String(decoding: try encoder.encode(config), as: UTF8.self)
+        for (from, to) in [
+            ("\"hour\":23", "\"hour\":25"),
+            ("\"latitude\":52.52", "\"latitude\":200"),
+            ("\"transitionMinutes\":45", "\"transitionMinutes\":300"),
+            ("\"sunset\":{\"offsetMinutes\":-30}", "\"sunset\":{\"offsetMinutes\":99999}"),
+            ("\"afterMinutes\":{\"_0\":5}", "\"afterMinutes\":{\"_0\":-5}"),
+        ] {
+            #expect(text.contains(from), "fixture missing \(from)")
+            text = text.replacingOccurrences(of: from, with: to)
+        }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let result = ConfigStore(directory: dir).load()
+        #expect(!result.recovered)
+        #expect(result.config.schedule.bedtime.hour == 23)
+        #expect(result.config.schedule.location?.latitude == 90)
+        #expect(result.config.schedule.night.transitionMinutes == 240)
+        #expect(result.config.schedule.evening.start == .sunset(offsetMinutes: 720))
+        #expect(result.config.overrideExpiry == .afterMinutes(0))
     }
 
     @Test func defaultsMatchPlan() {

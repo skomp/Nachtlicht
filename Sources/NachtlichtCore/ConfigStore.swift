@@ -39,6 +39,7 @@ public struct ConfigStore: Sendable {
             return (.defaults, true)
         }
         config.safetyFloor = SafetyFloor.clamp(config.safetyFloor)
+        config.overrideExpiry = config.overrideExpiry.sanitized
         return (config, false)
     }
 

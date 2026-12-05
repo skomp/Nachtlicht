@@ -12,6 +12,13 @@ public struct TimeOfDay: Codable, Equatable, Sendable {
         self.hour = min(max(hour, 0), 23)
         self.minute = min(max(minute, 0), 59)
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(hour: try c.decode(Int.self, forKey: .hour), minute: try c.decode(Int.self, forKey: .minute))
+    }
+
+    private enum CodingKeys: String, CodingKey { case hour, minute }
 }
 
 public enum Anchor: Codable, Equatable, Sendable {
@@ -20,6 +27,20 @@ public enum Anchor: Codable, Equatable, Sendable {
     case clock(TimeOfDay)
     case bedtime(offsetMinutes: Int)
     case wake(offsetMinutes: Int)
+
+    public static let maxOffsetMinutes = 720
+
+    /// The anchor with its offset clamped to ±720 minutes.
+    public var sanitized: Anchor {
+        func c(_ v: Int) -> Int { min(max(v, -Anchor.maxOffsetMinutes), Anchor.maxOffsetMinutes) }
+        switch self {
+        case .sunrise(let o): return .sunrise(offsetMinutes: c(o))
+        case .sunset(let o): return .sunset(offsetMinutes: c(o))
+        case .clock(let t): return .clock(t)
+        case .bedtime(let o): return .bedtime(offsetMinutes: c(o))
+        case .wake(let o): return .wake(offsetMinutes: c(o))
+        }
+    }
 }
 
 public struct GeoLocation: Codable, Equatable, Sendable {
@@ -30,6 +51,15 @@ public struct GeoLocation: Codable, Equatable, Sendable {
         self.latitude = latitude.isFinite ? min(max(latitude, -90), 90) : 0
         self.longitude = longitude.isFinite ? min(max(longitude, -180), 180) : 0
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            latitude: try c.decode(Double.self, forKey: .latitude),
+            longitude: try c.decode(Double.self, forKey: .longitude))
+    }
+
+    private enum CodingKeys: String, CodingKey { case latitude, longitude }
 }
 
 public struct ProfileSettings: Codable, Equatable, Sendable {
@@ -39,9 +69,19 @@ public struct ProfileSettings: Codable, Equatable, Sendable {
 
     public init(adjustment: DisplayAdjustment, start: Anchor, transitionMinutes: Int) {
         self.adjustment = adjustment
-        self.start = start
+        self.start = start.sanitized
         self.transitionMinutes = min(max(transitionMinutes, 0), 240)
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            adjustment: try c.decode(DisplayAdjustment.self, forKey: .adjustment),
+            start: try c.decode(Anchor.self, forKey: .start),
+            transitionMinutes: try c.decode(Int.self, forKey: .transitionMinutes))
+    }
+
+    private enum CodingKeys: String, CodingKey { case adjustment, start, transitionMinutes }
 }
 
 public struct ScheduleConfig: Codable, Equatable, Sendable {
@@ -107,6 +147,14 @@ public enum OverrideExpiry: Codable, Equatable, Sendable {
     case nextProfileChange
     case afterMinutes(Int)
     case never
+
+    public static let maxAfterMinutes = 10_080
+
+    /// The expiry with `afterMinutes` clamped to 0...10080 (one week).
+    public var sanitized: OverrideExpiry {
+        if case .afterMinutes(let m) = self { return .afterMinutes(min(max(m, 0), OverrideExpiry.maxAfterMinutes)) }
+        return self
+    }
 }
 
 public struct ManualOverride: Codable, Equatable, Sendable {
