@@ -198,7 +198,7 @@ public final class AppModel {
         let center = HotKeyCenter { [weak model] action in
             if action == .emergencyReset { model?.send(.emergencyReset) }  // Task 6 wires the rest
         }
-        center.register(Shortcuts.defaults.merging(model.state.config.shortcuts) { _, new in new })
+        center.register(model.state.config.shortcuts)
         model.hotKey = center
         model.hotKeyAttempted = true
         model.systemEvents = SystemEvents { [weak model] in model?.handle($0) }

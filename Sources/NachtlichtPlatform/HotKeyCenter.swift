@@ -27,29 +27,45 @@ public final class HotKeyCenter {
         Self.installEventHandlerIfNeeded()
     }
 
+    /// True when the emergency reset runs on the default combo because the bound one was missing,
+    /// unusable or failed to register.
+    public private(set) var emergencyFellBack = false
+
     /// Unregisters everything, then registers `emergencyReset` first and the rest in `allCases` order.
-    /// A failed registration is recorded in `failed` and the rest carry on.
+    /// A failed registration is recorded in `failed` and the rest carry on. The emergency reset falls
+    /// back once to the default combo, so it is only in `failed` when the default fails too.
     public func register(_ bindings: [ShortcutAction: KeyCombo]) {
         unregisterAll()
-        failed = []
-        let ordered = [ShortcutAction.emergencyReset] + ShortcutAction.allCases.filter { $0 != .emergencyReset }
-        for action in ordered {
-            guard let combo = bindings[action] else { continue }
-            let id = Self.nextID
-            Self.nextID += 1
-            var ref: EventHotKeyRef?
-            let status = RegisterEventHotKey(
-                combo.keyCode, combo.modifiers, EventHotKeyID(signature: Self.signature, id: id),
-                GetApplicationEventTarget(), 0, &ref)
-            if status == noErr, let ref {
-                refs.append((ref, id))
-                let handler = self.handler
-                Self.routes[id] = { handler(action) }
-            } else {
-                failed.insert(action)
-                log.error("RegisterEventHotKey failed for \(action.rawValue) (OSStatus \(status)); key may be taken")
+        let plan = HotKeyPlan.make(bindings)
+        failed = plan.preFailed
+        emergencyFellBack = plan.emergencyFellBack
+        for (action, combo) in plan.attempts {
+            if tryRegister(action, combo) { continue }
+            if action == .emergencyReset, let retry = plan.retryCombo, retry != combo,
+                tryRegister(action, retry)
+            {
+                emergencyFellBack = true
+                continue
             }
+            failed.insert(action)
         }
+    }
+
+    private func tryRegister(_ action: ShortcutAction, _ combo: KeyCombo) -> Bool {
+        let id = Self.nextID
+        Self.nextID += 1
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            combo.keyCode, combo.modifiers, EventHotKeyID(signature: Self.signature, id: id),
+            GetApplicationEventTarget(), 0, &ref)
+        guard status == noErr, let ref else {
+            log.error("RegisterEventHotKey failed for \(action.rawValue) (OSStatus \(status)); key may be taken")
+            return false
+        }
+        refs.append((ref, id))
+        let handler = self.handler
+        Self.routes[id] = { handler(action) }
+        return true
     }
 
     private func unregisterAll() {
@@ -107,5 +123,44 @@ public final class HotKeyCenter {
         } else {
             log.error("InstallEventHandler failed (OSStatus \(status))")
         }
+    }
+}
+
+/// The pure decision logic of `HotKeyCenter.register`. It makes no Carbon calls.
+struct HotKeyPlan {
+    var attempts: [(action: ShortcutAction, combo: KeyCombo)] = []
+    /// Actions rejected before reaching Carbon: weak modifiers or a combo already in use.
+    var preFailed: Set<ShortcutAction> = []
+    /// Set when the reset already uses the default because the bound combo was missing or unusable.
+    var emergencyFellBack = false
+    /// The default reset combo to retry once if the first reset registration fails at Carbon.
+    var retryCombo: KeyCombo?
+
+    /// A global hotkey needs at least one of control, option or command. Shift alone would grab typing.
+    static func isUsable(_ combo: KeyCombo) -> Bool {
+        combo.modifiers & (KeyCombo.controlKey | KeyCombo.optionKey | KeyCombo.cmdKey) != 0
+    }
+
+    static func make(_ bindings: [ShortcutAction: KeyCombo]) -> HotKeyPlan {
+        var plan = HotKeyPlan()
+        let fallback = Shortcuts.defaults[.emergencyReset]!
+        var used = Set<KeyCombo>()
+        var reset = bindings[.emergencyReset] ?? fallback
+        if !isUsable(reset) || bindings[.emergencyReset] == nil {
+            reset = fallback
+            plan.emergencyFellBack = true
+        }
+        plan.retryCombo = fallback
+        plan.attempts.append((.emergencyReset, reset))
+        used.insert(reset)
+        for action in ShortcutAction.allCases where action != .emergencyReset {
+            guard let combo = bindings[action] else { continue }
+            if !isUsable(combo) || !used.insert(combo).inserted {
+                plan.preFailed.insert(action)
+                continue
+            }
+            plan.attempts.append((action, combo))
+        }
+        return plan
     }
 }
