@@ -13,11 +13,11 @@ disables Nachtlicht.
 
 | # | Done | Check | Expected | Result / date |
 |---|------|-------|----------|---------------|
-| 1 | [ ] | Launch | Menu bar icon appears; no Dock icon | |
-| 2 | [ ] | Drag temperature slider 6500 K to 500 K | Smooth warming, no flicker, no jumps | |
-| 3 | [ ] | Temperature at 500 K | Deep red is pure red (no green or blue visible) | |
-| 4 | [ ] | Brightness 100 % to 0 % | Dims, stops at the safety floor (default 3 %), screen stays readable | |
-| 5 | [ ] | Brightness 30 % | Looks about 30 % as bright as normal; plausible, not nearly black | |
+| 1 | [x] | Launch | Menu bar icon appears; no Dock icon | confirmed — 2026-12-05 |
+| 2 | [x] | Drag temperature slider 6500 K to 500 K | Smooth warming, no flicker, no jumps | smooth — 2026-12-05 |
+| 3 | [x] | Temperature at 500 K | Deep red is pure red (no green or blue visible) | pure red — 2026-12-05 |
+| 4 | [x] | Brightness 100 % to 0 % | Dims, stops at the safety floor (default 3 %), screen stays readable | stops at floor, readable — 2026-12-05 |
+| 5 | [x] | Brightness 30 % | Looks about 30 % as bright as normal; plausible, not nearly black | plausible (earlier darkness was macOS brightness setting) — 2026-12-05 |
 | 6 | [ ] | Disable 15 min, wait | Display normal at once; tint returns at expiry and the status line clears | |
 | 6b | [ ] | Optional: disable 15 min, sleep the Mac past expiry, wake | Tint returns | |
 | 7 | [ ] | Quit from the menu | Display restores to normal | |
