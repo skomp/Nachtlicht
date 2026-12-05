@@ -25,7 +25,6 @@ struct PopoverView: View {
             let status = model.status
             Text(statusLine(for: status, calendar: model.calendar, locale: locale))
                 .font(.headline)
-                .accessibilityLabel("Status")
 
             Toggle(
                 "Automatic",

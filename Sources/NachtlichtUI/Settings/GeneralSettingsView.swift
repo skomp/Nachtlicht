@@ -1,3 +1,4 @@
+import AppKit
 import NachtlichtCore
 import NachtlichtPlatform
 import SwiftUI
@@ -5,7 +6,7 @@ import SwiftUI
 struct GeneralSettingsView: View {
     let model: AppModel
     @State private var confirmingReset = false
-    @State private var loginStatus: LaunchAtLogin.Status = .disabled
+    @State private var loginStatus: LaunchAtLogin.Status?
     @State private var loginError: String?
 
     private var floorPercent: Int { Int((model.state.config.safetyFloor * 100).rounded()) }
@@ -46,7 +47,7 @@ struct GeneralSettingsView: View {
                         get: { loginStatus == .enabled || loginStatus == .requiresApproval },
                         set: setLaunchAtLogin)
                 )
-                .disabled(loginStatus == .unavailable)
+                .disabled(loginStatus == nil || loginStatus == .unavailable)
                 .accessibilityLabel("Launch at login")
                 if loginStatus == .requiresApproval {
                     Text("Needs approval in System Settings → General → Login Items")
@@ -104,6 +105,9 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { loginStatus = LaunchAtLogin.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginStatus = LaunchAtLogin.status
+        }
         .confirmationDialog("Reset all settings?", isPresented: $confirmingReset) {
             Button("Reset", role: .destructive) { model.resetAllSettings() }
             Button("Cancel", role: .cancel) {}

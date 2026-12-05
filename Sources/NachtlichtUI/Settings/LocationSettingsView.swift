@@ -2,6 +2,13 @@ import NachtlichtCore
 import NachtlichtPlatform
 import SwiftUI
 
+/// Rounds a coordinate to 2 decimals (about 1 km), as `LocationProvider` does.
+func roundedCoordinate(_ v: Double) -> Double { (v * 100).rounded() / 100 }
+
+func roundedLocation(latitude: Double, longitude: Double) -> GeoLocation {
+    GeoLocation(latitude: roundedCoordinate(latitude), longitude: roundedCoordinate(longitude))
+}
+
 struct LocationSettingsView: View {
     let model: AppModel
     @Environment(\.locale) private var locale
@@ -11,17 +18,24 @@ struct LocationSettingsView: View {
     @State private var lookupError: String?
     @State private var lookingUp = false
     @State private var provider = LocationProvider()
+    @State private var lookupTask: Task<Void, Never>?
+    @FocusState private var focused: Field?
+
+    private enum Field { case latitude, longitude }
 
     private var location: GeoLocation? { model.state.config.schedule.location }
 
     var body: some View {
-        Form {
+        let now = model.lastEvaluated  // read so "today" refreshes after midnight
+        return Form {
             Section {
                 TextField("Latitude", text: $latitudeText)
-                    .onSubmit(commit)
+                    .focused($focused, equals: .latitude)
+                    .onSubmit { commit(force: true) }
                     .accessibilityLabel("Latitude")
                 TextField("Longitude", text: $longitudeText)
-                    .onSubmit(commit)
+                    .focused($focused, equals: .longitude)
+                    .onSubmit { commit(force: true) }
                     .accessibilityLabel("Longitude")
                 if let validationError {
                     Text(validationError)
@@ -53,16 +67,23 @@ struct LocationSettingsView: View {
             Section {
                 Text(
                     locationCaption(
-                        location: location, on: model.clock(), calendar: model.calendar, locale: locale)
+                        location: location, on: max(now, model.clock()), calendar: model.calendar, locale: locale)
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Sunrise and sunset today")
             }
         }
         .formStyle(.grouped)
         .onAppear(perform: syncFields)
         .onChange(of: location) { syncFields() }
+        .onChange(of: focused) { old, new in
+            if old != nil, old != new { commit(force: false) }
+        }
+        .onDisappear {
+            lookupTask?.cancel()
+            lookupTask = nil
+            lookingUp = false
+        }
     }
 
     private static let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(2))
@@ -86,7 +107,20 @@ struct LocationSettingsView: View {
         return v
     }
 
-    private func commit() {
+    /// Text the fields show for the stored location (empty without one).
+    private var displayedTexts: (String, String) {
+        guard let location else { return ("", "") }
+        return (
+            location.latitude.formatted(Self.style.locale(locale)),
+            location.longitude.formatted(Self.style.locale(locale)))
+    }
+
+    /// `force` is true for Return, which always validates. Focus loss only commits edited, complete input.
+    private func commit(force: Bool) {
+        if !force {
+            guard (latitudeText, longitudeText) != displayedTexts else { return }
+            guard !latitudeText.isEmpty, !longitudeText.isEmpty else { return }
+        }
         guard let lat = parse(latitudeText) else {
             validationError = "Latitude must be a number between −90 and 90"
             return
@@ -104,7 +138,8 @@ struct LocationSettingsView: View {
             return
         }
         validationError = nil
-        model.send(.setLocation(GeoLocation(latitude: lat, longitude: lon)))
+        model.send(.setLocation(roundedLocation(latitude: lat, longitude: lon)))
+        syncFields()
     }
 
     private func clear() {
@@ -119,13 +154,16 @@ struct LocationSettingsView: View {
         guard !lookingUp else { return }
         lookingUp = true
         lookupError = nil
-        Task { @MainActor in
-            defer { lookingUp = false }
+        lookupTask = Task { @MainActor in
+            defer { lookingUp = false; lookupTask = nil }
             do {
                 let found = try await provider.requestOnce()
+                guard !Task.isCancelled else { return }
                 validationError = nil
                 model.send(.setLocation(found))
                 syncFields()
+            } catch is CancellationError {
+                return
             } catch {
                 lookupError = error.localizedDescription
             }

@@ -61,7 +61,7 @@ struct ScheduleSettingsView: View {
     private var schedule: ScheduleConfig { model.state.config.schedule }
 
     var body: some View {
-        let now = model.clock()
+        let now = max(model.lastEvaluated, model.clock())  // reads lastEvaluated so "today" refreshes
         let starts = Schedule.profileStarts(on: now, schedule: schedule, calendar: model.calendar)
         Form {
             Section {
