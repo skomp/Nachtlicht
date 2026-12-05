@@ -100,7 +100,7 @@ private func tempDir() -> URL {
         #expect(result.config.schedule.location?.latitude == 90)
         #expect(result.config.schedule.night.transitionMinutes == 240)
         #expect(result.config.schedule.evening.start == .sunset(offsetMinutes: 720))
-        #expect(result.config.overrideExpiry == .afterMinutes(0))
+        #expect(result.config.overrideExpiry == .afterMinutes(1))
     }
 
     @Test func defaultsMatchPlan() {

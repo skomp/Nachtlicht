@@ -163,7 +163,7 @@ public struct AppState: Equatable, Sendable {
         let expiresAt: Date?
         switch config.overrideExpiry {
         case .nextProfileChange: expiresAt = target.nextTransitionStart
-        case .afterMinutes(let n): expiresAt = now.addingTimeInterval(Double(max(n, 0)) * 60)
+        case .afterMinutes(let n): expiresAt = now.addingTimeInterval(Double(max(n, 1)) * 60)
         case .never: expiresAt = nil
         }
         var o = ManualOverride(adjustment: target.adjustment, expiresAt: expiresAt)

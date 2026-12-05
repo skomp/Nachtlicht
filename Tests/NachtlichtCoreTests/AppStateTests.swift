@@ -187,6 +187,9 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         let until = s.config.override!.expiresAt!
         #expect(s.effectiveAdjustment(at: until.addingTimeInterval(-1), calendar: berlin)?.kelvin == 2740)
         #expect(s.effectiveAdjustment(at: until, calendar: berlin)?.kelvin != 2740)
+        guard case .automatic = s.status(at: until, calendar: berlin) else {
+            Issue.record("expected .automatic before reduce"); return
+        }
         s.reduce(.evaluate, now: until, calendar: berlin)
         #expect(s.config.override == nil)
         guard case .automatic = s.status(at: until, calendar: berlin) else {
@@ -245,6 +248,17 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         #expect(m.config.manual.kelvin == 2740)
     }
 
+    @Test func overrideExpiredWhileDisabledIsClearedOnEnable() {
+        var s = auto(.setKelvin(2740), .disable(.indefinitely))
+        let until = s.config.override!.expiresAt!
+        let after = until.addingTimeInterval(60)
+        s.reduce(.enable, now: after, calendar: berlin)
+        #expect(s.config.override == nil)
+        guard case .automatic = s.status(at: after, calendar: berlin) else {
+            Issue.record("expected .automatic"); return
+        }
+    }
+
     @Test func nextEvaluationInsideTransition() {
         let t = berlinDate(2026, 12, 21, 22, 22).addingTimeInterval(30)
         let s = auto(at: t)
@@ -263,6 +277,8 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         let target = Schedule.target(at: t, schedule: s.config.schedule, calendar: berlin)
         #expect(s.config.override?.adjustment.kelvin == target.adjustment.kelvin)
         #expect(s.config.override?.adjustment.brightness == 0.5)
+        #expect(s.config.override?.expiresAt == target.nextTransitionStart)
+        #expect(target.nextTransitionStart > t)
     }
 
     @Test func floorStillApplies() {

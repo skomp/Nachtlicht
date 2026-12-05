@@ -150,9 +150,9 @@ public enum OverrideExpiry: Codable, Equatable, Sendable {
 
     public static let maxAfterMinutes = 10_080
 
-    /// The expiry with `afterMinutes` clamped to 0...10080 (one week).
+    /// The expiry with `afterMinutes` clamped to 1...10080 (one week; 0 would make a slider edit expire at once).
     public var sanitized: OverrideExpiry {
-        if case .afterMinutes(let m) = self { return .afterMinutes(min(max(m, 0), OverrideExpiry.maxAfterMinutes)) }
+        if case .afterMinutes(let m) = self { return .afterMinutes(min(max(m, 1), OverrideExpiry.maxAfterMinutes)) }
         return self
     }
 }
