@@ -7,7 +7,10 @@ private let log = Logger(subsystem: "local.nachtlicht", category: "GammaTableOut
 
 @MainActor
 public protocol DisplayOutput: AnyObject, Sendable {
-    func apply(_ gains: ChannelGains)
+    /// Applies per-display gains. A display missing from the plan gets identity; unknown keys are ignored.
+    func apply(_ plan: [DisplayKey: ChannelGains])
+    /// The online displays, including those that gamma cannot drive (`gammaCapable == false`).
+    var displays: [DisplayInfo] { get }
     func restoreAll()
     /// Forgets the last applied gains so the next `apply` always writes (call after wake).
     func invalidate()
@@ -25,16 +28,12 @@ public protocol DisplayOutput: AnyObject, Sendable {
 /// would no longer hold (ruling M2-12).
 @MainActor
 public final class GammaTableOutput: DisplayOutput {
-    private struct Display {
-        let id: CGDirectDisplayID
-        let base: TransferTable
-    }
-
-    /// Online, usable displays in the order CoreGraphics lists them.
-    private var displays: [Display] = []
-    /// Base tables by display ID, for every usable display seen that is still online.
+    /// Online displays in the order CoreGraphics lists them, keyed by UUID.
+    public private(set) var displays: [DisplayInfo] = []
+    /// Base tables by display ID, for every usable display seen, including ones that went away.
     private var bases: [CGDirectDisplayID: TransferTable] = [:]
-    private var lastApplied: ChannelGains?
+    /// The gains last written successfully, per display key.
+    private var lastApplied: [DisplayKey: ChannelGains] = [:]
 
     public init() {
         loadDisplays()
@@ -55,7 +54,17 @@ public final class GammaTableOutput: DisplayOutput {
                 if let base = readBase(id) { bases[id] = base }
             }
         }
-        displays = ids.compactMap { id in bases[id].map { Display(id: id, base: $0) } }
+        var seen = Set<DisplayKey>()
+        displays = ids.map { id in
+            var key = DisplayRegistry.key(for: id)
+            if !seen.insert(key).inserted {
+                key = "id-\(id)"  // duplicate UUID: keep keys unique
+                seen.insert(key)
+            }
+            return DisplayInfo(
+                key: key, id: id, name: DisplayRegistry.name(for: id),
+                isBuiltIn: CGDisplayIsBuiltin(id) != 0, gammaCapable: bases[id] != nil)
+        }
     }
 
     /// The online display IDs; empty when there are none, nil when CoreGraphics reports an error.
@@ -102,32 +111,40 @@ public final class GammaTableOutput: DisplayOutput {
         return TransferTable(r: Array(r.prefix(n)), g: Array(g.prefix(n)), b: Array(b.prefix(n)))
     }
 
-    public func apply(_ gains: ChannelGains) {
-        guard gains.r.isFinite, gains.g.isFinite, gains.b.isFinite else {
-            log.error("Ignoring non-finite gains")
+    public func apply(_ plan: [DisplayKey: ChannelGains]) {
+        let capable = displays.filter(\.gammaCapable)
+        var targets: [(display: DisplayInfo, gains: ChannelGains)] = []
+        for display in capable {
+            let gains = plan[display.key] ?? .identity
+            guard gains.r.isFinite, gains.g.isFinite, gains.b.isFinite else {
+                log.error("Ignoring non-finite gains for display \(display.id)")
+                continue
+            }
+            targets.append((display, gains))
+        }
+        let changed = targets.filter { lastApplied[$0.display.key] != $0.gains }
+        guard !changed.isEmpty else { return }
+        if targets.allSatisfy({ $0.gains == .identity }) {
+            // Identity everywhere means "no adjustment": hand control back to ColorSync rather than writing cached tables.
+            CGDisplayRestoreColorSyncSettings()
+            lastApplied = [:]
+            for t in targets { lastApplied[t.display.key] = .identity }
             return
         }
-        guard gains != lastApplied else { return }
-        if gains == .identity {
-            // Identity means "no adjustment": hand control back to ColorSync rather than writing a cached table.
-            restoreAll()
-            lastApplied = .identity
-            return
-        }
-        var allSucceeded = true
-        for display in displays {
-            let t = encoded(base: display.base, gains: gains)
+        for (display, gains) in changed {
+            guard let base = bases[display.id] else { continue }
+            let t = encoded(base: base, gains: gains)
             let err = CGSetDisplayTransferByTable(display.id, UInt32(t.r.count), t.r, t.g, t.b)
-            if err != .success {
-                allSucceeded = false
+            if err == .success {
+                lastApplied[display.key] = gains
+            } else {
                 log.error("CGSetDisplayTransferByTable failed for display \(display.id): CGError \(err.rawValue)")
             }
         }
-        if allSucceeded { lastApplied = gains }
     }
 
     public func invalidate() {
-        lastApplied = nil
+        lastApplied = [:]
     }
 
     public func reloadDisplays() {
@@ -137,6 +154,6 @@ public final class GammaTableOutput: DisplayOutput {
 
     public func restoreAll() {
         CGDisplayRestoreColorSyncSettings()
-        lastApplied = nil
+        lastApplied = [:]
     }
 }

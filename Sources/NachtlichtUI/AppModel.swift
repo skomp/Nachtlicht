@@ -272,7 +272,8 @@ public final class AppModel {
     }
 
     private func show(_ gains: ChannelGains) {
-        output.apply(gains)
+        // Task 6 makes this per display; for now every display gets the same gains.
+        output.apply(Dictionary(uniqueKeysWithValues: output.displays.map { ($0.key, gains) }))
         shownGains = gains
     }
 

@@ -7,9 +7,14 @@ import Testing
 
 @MainActor
 final class FakeOutput: DisplayOutput {
-    var applied: [ChannelGains] = []
+    var displays: [DisplayInfo] = [
+        DisplayInfo(key: "A", id: 1, name: "Fake A", isBuiltIn: true, gammaCapable: true)
+    ]
+    var plans: [[DisplayKey: ChannelGains]] = []
+    /// The gains sent for display "A", one per apply.
+    var applied: [ChannelGains] { plans.compactMap { $0["A"] } }
     var restoreCalls = 0
-    func apply(_ gains: ChannelGains) { applied.append(gains) }
+    func apply(_ plan: [DisplayKey: ChannelGains]) { plans.append(plan) }
     func restoreAll() { restoreCalls += 1 }
     var invalidateCalls = 0
     var reloadCalls = 0
@@ -33,6 +38,16 @@ final class TempDirs: @unchecked Sendable {
 
 @MainActor
 struct AppModelTests {
+    @Test func everyApplyPlansAllDisplaysWithTheSameGains() {
+        let out = FakeOutput()
+        out.displays.append(DisplayInfo(key: "B", id: 2, name: "Fake B", isBuiltIn: false, gammaCapable: false))
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0)
+        model.start()
+        let plan = out.plans.last!
+        #expect(Set(plan.keys) == ["A", "B"])
+        #expect(plan["A"] == plan["B"])
+    }
+
     private func tempDir() -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("nachtlicht-ui-\(UUID().uuidString)")
