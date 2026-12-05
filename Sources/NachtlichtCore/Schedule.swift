@@ -11,18 +11,22 @@ public struct ScheduleTarget: Equatable, Sendable {
     public var nextProfile: ProfileKind
     /// That profile's start, which is also where its fade begins.
     public var nextTransitionStart: Date
+    /// Where that profile's fade ends: `min(s_next + T_next, s_after)`. A `.nextProfileChange`
+    /// override expires here, so the screen never snaps back to the profile being left.
+    public var nextTransitionEnd: Date
     /// When the target changes next: a 15 s step inside a fade, otherwise the next profile's start.
     public var nextUpdate: Date
 
     public init(
         adjustment: DisplayAdjustment, activeProfile: ProfileKind, transitioningTo: ProfileKind?,
-        nextProfile: ProfileKind, nextTransitionStart: Date, nextUpdate: Date
+        nextProfile: ProfileKind, nextTransitionStart: Date, nextTransitionEnd: Date, nextUpdate: Date
     ) {
         self.adjustment = adjustment
         self.activeProfile = activeProfile
         self.transitioningTo = transitioningTo
         self.nextProfile = nextProfile
         self.nextTransitionStart = nextTransitionStart
+        self.nextTransitionEnd = nextTransitionEnd
         self.nextUpdate = nextUpdate
     }
 }
@@ -57,15 +61,18 @@ public enum Schedule {
 
     public static func target(at t: Date, schedule: ScheduleConfig, calendar: Calendar) -> ScheduleTarget {
         let frames = timeline(around: t, schedule: schedule, calendar: calendar)
-        // Invariant from `timeline`: frames[0] and frames[1] start ≤ t and the last frame starts > t,
-        // so the last start ≤ t has a predecessor and a successor. The clamp below never changes a
+        // Invariant from `timeline`: frames[0] and frames[1] start ≤ t and the last two frames start > t,
+        // so the last start ≤ t has a predecessor and two successors. The clamp below never changes a
         // valid index; it only keeps a release build from crashing if the invariant were ever broken.
         let found = frames.lastIndex { $0.start <= t }
-        assert(found.map { $0 >= 1 && $0 < frames.count - 1 } ?? false, "timeline does not bracket t")
-        let i = min(max(found ?? 1, 1), frames.count - 2)
+        assert(found.map { $0 >= 1 && $0 < frames.count - 2 } ?? false, "timeline does not bracket t")
+        let i = min(max(found ?? 1, 1), frames.count - 3)
         let prev = frames[i - 1]
         let p = frames[i]
         let next = frames[i + 1]
+        let after = frames[i + 2]
+        let nextFadeEnd = min(
+            next.start.addingTimeInterval(Double(schedule[next.kind].transitionMinutes) * 60), after.start)
 
         // The fade into P starts at s_P and runs over [s_P, e_P], e_P = min(s_P + T_P, s_next).
         let fadeEnd = min(p.start.addingTimeInterval(Double(schedule[p.kind].transitionMinutes) * 60), next.start)
@@ -77,6 +84,7 @@ public enum Schedule {
                 transitioningTo: p.kind,
                 nextProfile: next.kind,
                 nextTransitionStart: next.start,
+                nextTransitionEnd: nextFadeEnd,
                 nextUpdate: min(t.addingTimeInterval(transitionStep), fadeEnd))
         }
         return ScheduleTarget(
@@ -85,6 +93,7 @@ public enum Schedule {
             transitioningTo: nil,
             nextProfile: next.kind,
             nextTransitionStart: next.start,
+            nextTransitionEnd: nextFadeEnd,
             nextUpdate: next.start)
     }
 
@@ -95,7 +104,7 @@ public enum Schedule {
         var start: Date
     }
 
-    /// Consecutive days' keyframes around `t`: at least two start ≤ t and at least one starts > t.
+    /// Consecutive days' keyframes around `t`: at least two start ≤ t and at least two start > t.
     /// Days are added until that holds. Offsets (±12 h) and Solar instants (which may fall on D±1)
     /// can move a day's starts well away from its calendar date, so no fixed window is assumed.
     /// Every day contributes at least one keyframe and the timeline is strictly increasing, so a
@@ -112,7 +121,7 @@ public enum Schedule {
             lower -= 1
             frames = day(lower) + frames
         }
-        while upper < 7, frames.last.map({ $0.start <= t }) ?? true {
+        while upper < 7, frames.count < 2 || frames[frames.count - 2].start <= t {
             upper += 1
             frames += day(upper)
         }

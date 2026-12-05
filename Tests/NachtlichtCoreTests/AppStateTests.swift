@@ -166,7 +166,9 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         let s = auto(.setKelvin(2740))
         let evening = eveningStart(s, on: winterNoon)
         #expect(abs(evening.timeIntervalSince(berlinDate(2026, 12, 21, 15, 53))) < 180)
-        #expect(s.status(at: winterNoon, calendar: berlin) == .override(until: evening))
+        // The override lasts until evening's 60 min fade has finished (ADR 0002 rule 8).
+        let fadeEnd = evening.addingTimeInterval(60 * 60)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .override(until: fadeEnd))
         let adj = s.effectiveAdjustment(at: winterNoon, calendar: berlin)
         #expect(adj?.kelvin == 2740)
         #expect(adj?.brightness == 1.0)
@@ -277,8 +279,18 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         let target = Schedule.target(at: t, schedule: s.config.schedule, calendar: berlin)
         #expect(s.config.override?.adjustment.kelvin == target.adjustment.kelvin)
         #expect(s.config.override?.adjustment.brightness == 0.5)
-        #expect(s.config.override?.expiresAt == target.nextTransitionStart)
+        #expect(s.config.override?.expiresAt == target.nextTransitionEnd)
         #expect(target.nextTransitionStart > t)
+    }
+
+    /// No snap back to the old profile on expiry: the override ends when the next fade is complete.
+    @Test func overrideExpiresAtEndOfNextFade() {
+        let s = auto(.setKelvin(2740))
+        let target = Schedule.target(at: winterNoon, schedule: s.config.schedule, calendar: berlin)
+        let until = try! #require(s.config.override?.expiresAt)
+        #expect(until == target.nextTransitionEnd)
+        #expect(until > target.nextTransitionStart)
+        #expect(s.effectiveAdjustment(at: until, calendar: berlin) == s.config.schedule.evening.adjustment)
     }
 
     @Test func floorStillApplies() {

@@ -18,7 +18,7 @@ struct StatusTextTests {
         ScheduleTarget(
             adjustment: DisplayAdjustment(kelvin: 4321, deepRed: 0.1, brightness: 0.7),
             activeProfile: active, transitioningTo: to, nextProfile: next,
-            nextTransitionStart: t, nextUpdate: t)
+            nextTransitionStart: t, nextTransitionEnd: t, nextUpdate: t)
     }
 
     @Test func automaticSteady() {

@@ -72,6 +72,29 @@ import Testing
         // The next profile with a start after t: morning at wake (07:00) on D+1.
         #expect(r.nextProfile == .morning)
         #expect(r.nextTransitionStart == Self.date(2026, 12, 22, 7))
+        // Morning's 30 min fade ends before day starts at sunrise (≈ 08:16).
+        #expect(r.nextTransitionEnd == Self.date(2026, 12, 22, 7, 30))
+    }
+
+    // MARK: - Next transition end (ADR 0002 rule 8)
+
+    @Test func nextTransitionEndIsEndOfNextFade() {
+        let c = Self.config()
+        let r = Schedule.target(at: Self.date(2026, 12, 21, 12), schedule: c, calendar: Self.berlinCal)
+        #expect(r.nextProfile == .evening)
+        #expect(r.nextTransitionEnd == r.nextTransitionStart.addingTimeInterval(60 * 60))
+        let atEnd = Schedule.target(at: r.nextTransitionEnd, schedule: c, calendar: Self.berlinCal)
+        #expect(atEnd.adjustment == c.evening.adjustment)
+        #expect(atEnd.transitioningTo == nil)
+    }
+
+    @Test func nextTransitionEndIsCutByTheFollowingStart() {
+        var c = Self.config()
+        c.evening.transitionMinutes = 240
+        c.night.start = .clock(TimeOfDay(hour: 17, minute: 10))
+        let r = Schedule.target(at: Self.date(2026, 12, 21, 12), schedule: c, calendar: Self.berlinCal)
+        #expect(r.nextProfile == .evening)
+        #expect(r.nextTransitionEnd == Self.date(2026, 12, 21, 17, 10))
     }
 
     @Test func summerMorningCollapses() {

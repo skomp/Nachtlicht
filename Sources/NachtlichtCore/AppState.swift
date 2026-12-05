@@ -149,6 +149,7 @@ public struct AppState: Equatable, Sendable {
 
     /// Manual mode edits `config.manual`; automatic mode edits the override, creating it from the
     /// current schedule adjustment (including mid-fade) with an expiry from the policy.
+    /// `.nextProfileChange` expires at the end of the next profile's fade (ADR 0002 rule 8).
     private mutating func editAdjustment(now: Date, calendar: Calendar, _ edit: (inout DisplayAdjustment) -> Void) {
         guard config.automatic else {
             edit(&config.manual)
@@ -162,7 +163,7 @@ public struct AppState: Equatable, Sendable {
         let target = Schedule.target(at: now, schedule: config.schedule, calendar: calendar)
         let expiresAt: Date?
         switch config.overrideExpiry {
-        case .nextProfileChange: expiresAt = target.nextTransitionStart
+        case .nextProfileChange: expiresAt = target.nextTransitionEnd
         case .afterMinutes(let n): expiresAt = now.addingTimeInterval(Double(max(n, 1)) * 60)
         case .never: expiresAt = nil
         }

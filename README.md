@@ -54,8 +54,10 @@ before wake time); Settings then shows "Skipped today (…)". The rules are in
 
 While Automatic is on, moving a slider creates a manual override ("Manual
 until …"). It lasts until the next profile, 1 h, 3 h, or until you press
-"Resume schedule"; General settings chooses which. Switching Automatic off
-returns to Manual mode.
+"Resume schedule"; General settings chooses which. "Until the next profile"
+means until the next profile's fade has finished, so the screen never jumps
+back to the profile it is leaving. Switching Automatic off returns to Manual
+mode.
 
 ### Location and privacy
 
