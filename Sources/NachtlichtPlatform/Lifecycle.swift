@@ -11,7 +11,9 @@ public enum Lifecycle {
     private static var terminationObserver: (any NSObjectProtocol)?
 
     /// Restores gamma on SIGTERM/SIGINT (then exits) and on normal app termination.
-    public static func installTerminationRestore(_ output: DisplayOutput) {
+    public static func installTerminationRestore(
+        _ output: DisplayOutput, beforeExit: (@MainActor () -> Void)? = nil
+    ) {
         guard !installed else { return }
         installed = true
         for sig in [SIGTERM, SIGINT] {
@@ -20,6 +22,7 @@ public enum Lifecycle {
             source.setEventHandler {
                 MainActor.assumeIsolated {
                     log.notice("Caught signal \(sig); restoring display settings")
+                    beforeExit?()
                     output.restoreAll()
                     exit(0)
                 }

@@ -12,8 +12,10 @@ public struct NachtlichtScene: Scene {
         MenuBarExtra {
             PopoverView(model: model)
         } label: {
-            Image(systemName: model.state.isDisabled(at: .now) ? "moon.zzz" : "moon.stars")
+            let disabled = model.state.isDisabled(at: .now)
+            Image(systemName: disabled ? "moon.zzz" : "moon.stars")
                 .accessibilityLabel("Nachtlicht")
+                .accessibilityValue(disabled ? "Disabled" : "Active")
         }
         .menuBarExtraStyle(.window)
 

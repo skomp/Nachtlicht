@@ -36,7 +36,7 @@ struct PopoverView: View {
             VStack(alignment: .leading) {
                 Text(
                     clamped
-                        ? "Brightness \(percent(manual.brightness)) (effective \(percent(effectiveBrightness)))"
+                        ? "Brightness \(percent(manual.brightness)) (floor-limited: \(percent(effectiveBrightness)))"
                         : "Brightness \(percent(manual.brightness))")
                 Slider(
                     value: Binding(get: { manual.brightness }, set: { model.send(.setBrightness($0)) }),
@@ -45,7 +45,7 @@ struct PopoverView: View {
                     .accessibilityLabel("Brightness")
                     .accessibilityValue(
                         clamped
-                            ? "\(percent(manual.brightness)), effective \(percent(effectiveBrightness))"
+                            ? "\(percent(manual.brightness)), floor-limited \(percent(effectiveBrightness))"
                             : percent(manual.brightness))
             }
 

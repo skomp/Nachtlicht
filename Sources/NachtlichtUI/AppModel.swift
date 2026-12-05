@@ -43,6 +43,7 @@ public final class AppModel {
             initial.reduce(.disable(.indefinitely), now: clock(), calendar: calendar)
         }
         state = initial
+        if startDisabled { flushPendingSave(force: true) }
     }
 
     /// Applies the current state and arms the evaluation timer.
@@ -70,6 +71,8 @@ public final class AppModel {
 
     // MARK: Live wiring
 
+    @MainActor public static let live = AppModel.makeLive()
+
     /// Order matters: the emergency hotkey is registered before the first adjustment is applied.
     @MainActor
     public static func makeLive() -> AppModel {
@@ -81,7 +84,7 @@ public final class AppModel {
         let model = AppModel(
             store: ConfigStore(directory: directory), output: output, startDisabled: shift)
         model.hotKey = EmergencyHotKey { [weak model] in model?.send(.emergencyReset) }
-        Lifecycle.installTerminationRestore(output)
+        Lifecycle.installTerminationRestore(output) { [weak model] in model?.flushPendingSave() }
         model.terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak model] _ in

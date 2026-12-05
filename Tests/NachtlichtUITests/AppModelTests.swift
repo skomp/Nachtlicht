@@ -35,7 +35,9 @@ struct AppModelTests {
 
     @Test func startDisabledAppliesIdentity() {
         let out = FakeOutput()
-        let model = AppModel(store: tempStore(), output: out, startDisabled: true)
+        let store = tempStore()
+        let model = AppModel(store: store, output: out, startDisabled: true)
+        #expect(store.load().config.disabledIndefinitely)
         #expect(out.applied.isEmpty)
         model.start()
         #expect(out.applied.first == .identity)
@@ -58,6 +60,20 @@ struct AppModelTests {
         #expect(model.scheduledEvaluation == nil)
         model.send(.disable(.minutes(15)))
         #expect(model.scheduledEvaluation == now.addingTimeInterval(15 * 60))
+    }
+
+    @Test func resetAllSettingsRestoresDefaults() {
+        let store = tempStore()
+        let out = FakeOutput()
+        let model = AppModel(store: store, output: out, startDisabled: false)
+        model.start()
+        model.send(.setKelvin(2700))
+        model.send(.setBrightness(0.74))
+        model.send(.emergencyReset)
+        model.resetAllSettings()
+        #expect(model.state.config == .defaults)
+        #expect(store.load().config == .defaults)
+        #expect(out.applied.last == AppState(config: .defaults).effectiveGains(at: Date()))
     }
 
     @Test func debouncedSaveFlushes() {
