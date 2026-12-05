@@ -12,7 +12,10 @@ public enum LaunchAtLogin {
         case .enabled: .enabled
         case .notRegistered: .disabled
         case .requiresApproval: .requiresApproval
-        case .notFound: .unavailable
+        // macOS often reports `.notFound` for an app that has never registered (notably ad-hoc
+        // signed builds), yet `register()` can still succeed. Offer the switch; a real refusal
+        // surfaces as the error thrown by `setEnabled`.
+        case .notFound: .disabled
         @unknown default: .unavailable
         }
     }

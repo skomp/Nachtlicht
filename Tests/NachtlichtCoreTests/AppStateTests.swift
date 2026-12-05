@@ -47,12 +47,15 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         #expect(bad.config.manual == NachtlichtConfig.defaults.manual)
     }
 
-    @Test func deepRedToggle() {
-        let on = state(.setDeepRed(true))
-        #expect(on.config.manual.deepRed == 1)
-        let g = on.effectiveGains(at: now, calendar: berlin)
+    @Test func deepRedLevel() {
+        let full = state(.setDeepRed(1))
+        #expect(full.config.manual.deepRed == 1)
+        let g = full.effectiveGains(at: now, calendar: berlin)
         #expect(g.g == 0 && g.b == 0)
-        #expect(state(.setDeepRed(true), .setDeepRed(false)).config.manual.deepRed == 0)
+        #expect(state(.setDeepRed(0.37)).config.manual.deepRed == 0.37)
+        #expect(state(.setDeepRed(1.6)).config.manual.deepRed == 1)
+        #expect(state(.setDeepRed(-0.2)).config.manual.deepRed == 0)
+        #expect(state(.setDeepRed(0.37), .setDeepRed(.nan)).config.manual.deepRed == 0.37)
     }
 
     @Test func disableMinutesExpires() {
@@ -106,7 +109,7 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
     }
 
     @Test func emergencyResetPersistsDisabled() {
-        let s = state(.setKelvin(500), .setDeepRed(true), .setBrightness(0), .emergencyReset)
+        let s = state(.setKelvin(500), .setDeepRed(1), .setBrightness(0), .emergencyReset)
         #expect(s.config.disabledIndefinitely)
         #expect(s.effectiveGains(at: now, calendar: berlin) == .identity)
         #expect(s.config.manual == DisplayAdjustment(kelvin: 500, deepRed: 1, brightness: 0))

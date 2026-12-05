@@ -70,11 +70,15 @@ struct PopoverView: View {
                             : percent(manual.brightness))
             }
 
-            Toggle(
-                "Deep red",
-                isOn: Binding(get: { manual.deepRed >= 0.5 }, set: { model.send(.setDeepRed($0)) })
-            )
-            .accessibilityLabel("Deep red")
+            VStack(alignment: .leading) {
+                Text("Deep red \(percent(manual.deepRed))")
+                Slider(
+                    value: Binding(get: { manual.deepRed }, set: { model.send(.setDeepRed($0)) }),
+                    in: 0...1
+                ) { Text("Deep red") }
+                    .accessibilityLabel("Deep red")
+                    .accessibilityValue(percent(manual.deepRed))
+            }
 
             if model.hotKeyAttempted && !model.hotKeyRegistered {
                 Text("Emergency shortcut unavailable")

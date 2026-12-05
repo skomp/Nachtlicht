@@ -142,13 +142,13 @@ public final class AppModel {
             shownGains = nil
             flushPendingSave(force: true)
             return
-        case .setDeepRed, .enable, .disable, .resumeSchedule, .setAutomatic:
+        case .enable, .disable, .resumeSchedule, .setAutomatic:
             applyAndSchedule(now: now, mode: .animated)
         case .evaluate:
             lastEvaluated = now
             let late = scheduledEvaluation.map { now.timeIntervalSince($0) > Self.lateEvaluationTolerance } ?? false
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
-        case .setKelvin, .setBrightness, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
+        case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry:
             applyAndSchedule(now: now, mode: .immediate)
         }

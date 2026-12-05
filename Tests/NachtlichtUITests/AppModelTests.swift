@@ -205,7 +205,7 @@ struct AppModelTests {
         model.frameClock = { 100 }
         model.start()
         model.handle(.wake)
-        model.send(.setDeepRed(true))  // the user starts a jump inside the 2 s window
+        model.send(.setAutomatic(false))  // the user starts a jump inside the 2 s window (day → manual 3400 K)
         #expect(model.isAnimating)
         let target = model.state.effectiveGains(at: clock.value, calendar: Self.berlinCal)
         model.stepAnimation(now: 100.3)
@@ -258,7 +258,7 @@ struct AppModelTests {
         model.send(.setAutomatic(false))
         try await Task.sleep(for: .milliseconds(800))  // let any mode-switch animation finish
         let before = out.applied.count
-        model.send(.setDeepRed(true))
+        model.send(.disable(.indefinitely))
         let final = model.state.effectiveGains(at: Date(), calendar: .current)
         #expect(model.isAnimating)
         #expect(out.applied.count > before)
@@ -286,6 +286,21 @@ struct AppModelTests {
         #expect(!model.isAnimating)
     }
 
+    @Test func deepRedSliderDoesNotAnimate() {
+        let out = FakeOutput()
+        let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
+        model.frameClock = { 100 }
+        model.start()
+        model.send(.setAutomatic(false))
+        model.stepAnimation(now: 101)
+        let before = out.applied.count
+        model.send(.setDeepRed(0.43))
+        #expect(model.state.config.manual.deepRed == 0.43)
+        #expect(out.applied.count == before + 1)
+        #expect(out.applied.last == gains(for: model.state.config.manual, floor: model.state.config.safetyFloor))
+        #expect(!model.isAnimating)
+    }
+
     @Test func sliderDuringAnimationCancelsIt() {
         let out = FakeOutput()
         let model = AppModel(store: tempStore(), output: out, startDisabled: false, animationDuration: 0.6)
@@ -293,11 +308,11 @@ struct AppModelTests {
         model.start()
         model.send(.setAutomatic(false))
         model.stepAnimation(now: 101)
-        model.send(.setDeepRed(true))
+        model.send(.disable(.indefinitely))
         #expect(model.isAnimating)
         model.send(.setBrightness(0.63))
         #expect(!model.isAnimating)
-        #expect(out.applied.last == gains(for: model.state.config.manual, floor: model.state.config.safetyFloor))
+        #expect(out.applied.last == .identity)  // disabled: the edit is stored, identity stays applied
     }
 
     @Test func timerArmedForTransition() throws {
@@ -327,7 +342,7 @@ struct AppModelTests {
         model.send(.setAutomatic(false))
         model.stepAnimation(now: 101)
         let a = out.applied.last!
-        model.send(.setDeepRed(true))
+        model.send(.disable(.indefinitely))
         let b = model.state.effectiveGains(at: Date(), calendar: .current)
         #expect(a != b)
         model.stepAnimation(now: 100.3)
@@ -335,7 +350,7 @@ struct AppModelTests {
         #expect(close(mid, ChannelGains(r: (a.r + b.r) / 2, g: (a.g + b.g) / 2, b: (a.b + b.b) / 2), 1e-6))
         // A new animation starts from the intermediate gains, not from either end.
         model.frameClock = { 100.3 }
-        model.send(.setDeepRed(false))
+        model.send(.enable)
         #expect(model.isAnimating)
         #expect(close(out.applied.last!, mid))
         model.stepAnimation(now: 100.9)
@@ -350,7 +365,7 @@ struct AppModelTests {
         model.start()
         model.send(.setAutomatic(false))
         model.stepAnimation(now: 101)
-        model.send(.setDeepRed(true))
+        model.send(.disable(.indefinitely))
         #expect(model.isAnimating)
         let restores = out.restoreCalls
         model.send(.emergencyReset)

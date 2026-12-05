@@ -9,7 +9,7 @@ public enum DisableDuration: Sendable {
 public enum AppEvent: Sendable {
     case setKelvin(Double)
     case setBrightness(Double)
-    case setDeepRed(Bool)
+    case setDeepRed(Double)
     case setSafetyFloor(Double)
     case disable(DisableDuration)
     case enable
@@ -49,8 +49,9 @@ public struct AppState: Equatable, Sendable {
         case .setBrightness(let b):
             guard b.isFinite else { return }
             editAdjustment(now: now, calendar: calendar) { $0.brightness = min(max(b, 0), 1) }
-        case .setDeepRed(let on):
-            editAdjustment(now: now, calendar: calendar) { $0.deepRed = on ? 1 : 0 }
+        case .setDeepRed(let d):
+            guard d.isFinite else { return }
+            editAdjustment(now: now, calendar: calendar) { $0.deepRed = min(max(d, 0), 1) }
         case .setAutomatic(let on):
             config.automatic = on
             config.override = nil

@@ -26,7 +26,7 @@ disables Nachtlicht.
 | 10 | [ ] | Relaunch after item 9 | Stays disabled | |
 | 11 | [ ] | Enable first, confirm tint. Quit, hold Shift while launching | Starts disabled (and stays disabled on the next normal launch) | |
 | 12 | [ ] | Enable first, confirm tint. Change temperature, brightness and floor; quit; relaunch | All settings survive | |
-| 13 | [ ] | Quit; replace `config.json` with garbage; launch | App launches with defaults (3400 K, 100 %, deep red off, floor 3 %), no crash; `config.json.corrupt` exists next to `config.json` | |
+| 13 | [ ] | Quit; replace `config.json` with garbage; launch | App launches with defaults (3400 K, 100 %, deep red 0 %, floor 3 %), no crash; `config.json.corrupt` exists next to `config.json` | |
 | 14 | [ ] | Enable first, confirm tint. Take a screenshot while tinted | Screenshot shows no tint | |
 | 14b | [ ] | While tinted, `kill <pid>` (SIGTERM) | Display restores; last setting change was saved | |
 | 15 | [ ] | Leave the app idle in Activity Monitor for 1 min | CPU 0.0 % | |
