@@ -187,7 +187,7 @@ brightness: 0…1 }` → channel multipliers `(r, g, b)` and a luminance factor.
   switch), ColorSync profile changes, and system clock/time-zone/day change.
   If manual checks (M2) show resets with no notification, add a low-frequency
   readback comparison (≤ once per minute, measured cost) — not by default.
-- **Multiple displays (builder-proposed, owner may revise):** profiles and the
+- **Multiple displays (owner decision: shared schedule):** profiles and the
   schedule are global. "Sync displays" is on by default. When off, the popover's
   display picker selects which display the sliders override, and each display
   keeps its own manual override. Per display: renderer choice and "exclude
