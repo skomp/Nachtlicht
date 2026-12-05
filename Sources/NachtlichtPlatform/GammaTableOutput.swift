@@ -40,13 +40,14 @@ public final class GammaTableOutput: DisplayOutput {
         loadDisplays()
     }
 
-    /// Reads the online display list. Displays that went away are forgotten. Only displays not seen
-    /// before get their base table read, after a ColorSync restore, and that restore happens only when
-    /// there is at least one such display. Unusable displays are skipped and retried next time.
+    /// Reads the online display list. Bases are kept for every display ever seen, including displays
+    /// that went away: one that comes back (lid closed, KVM switch) may still carry our tint, and
+    /// re-reading it could compound the tint past the safety floor. Only displays never seen before
+    /// get their base table read, after a ColorSync restore, and that restore happens only when there
+    /// is at least one such display. Unusable displays are skipped and retried next time.
     private func loadDisplays() {
         // On an API error, keep what is known rather than forget bases that are still valid.
         guard let ids = onlineDisplayIDs() else { return }
-        bases = bases.filter { ids.contains($0.key) }
         let new = ids.filter { bases[$0] == nil }
         if !new.isEmpty {
             CGDisplayRestoreColorSyncSettings()

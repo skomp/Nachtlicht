@@ -207,7 +207,9 @@ public final class AppModel {
 
     private func reevaluateNow(mode: ApplyMode = .immediate) {
         let now = clock()
+        let before = state.config
         state.reduce(.evaluate, now: now, calendar: calendar)
+        if state.config != before { scheduleSave() }
         lastEvaluated = now
         applyAndSchedule(now: now, mode: mode)
     }
