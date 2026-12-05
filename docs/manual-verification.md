@@ -62,3 +62,96 @@ min = 22:00, 45 min. Without a location, or in polar day or night, sunrise is
 | 26 | [ ] | In summer with a location set, open Settings | Morning shows "Skipped today (…)". The screen goes from Night straight to Day at wake time | |
 | 27 | [ ] | Launch at login on, log out and in | The app starts with the right profile | |
 | 28 | [ ] | Stable period, Activity Monitor | CPU 0.0 % and no steady wake-ups. Inside a transition the timer fires only every 15 s ("Idle Wake Ups") | |
+
+## M3a: displays, exceptions and shortcuts
+
+Setup: build the M3a app and install it over M2 only after the M2 checks are
+done. Turn Night Shift off and quit f.lux first. The emergency reset is still
+**⌃⌥⌘0**. Items 29 to 37 and 40 need an external display. Fill in the Result
+line of each item.
+
+Default shortcuts (all ⌃⌥⌘): 0 emergency reset, P enable or disable, ← warmer,
+→ cooler, ↑ brighter, ↓ dimmer, D toggle deep red. A step is 25 mired for
+temperature and 5 points for brightness.
+
+### Displays
+
+**29. Connect an external display while warm.** Set a warm tint, then connect the display.
+Expected: the external display is tinted within 1 s. The built-in display is unchanged.
+Result:
+
+**30. Sync off, different settings per display.** In Settings > Displays switch "Sync displays" off. In the popover pick each display and set a different temperature and brightness.
+Expected: each display keeps its own values.
+Result:
+
+**31. Unplug and re-plug.** With item 30 set, unplug the external display and plug it in again.
+Expected: it returns with its own settings. The Displays tab shows "(not connected)" while it is unplugged, with a Forget button.
+Result:
+
+**32. Rearrange displays.** Drag the displays into a new order in System Settings > Displays.
+Expected: no change in tint or settings.
+Result:
+
+**33. Force Overlay on the built-in display.** In Settings > Displays set Renderer to Overlay for the built-in display.
+Expected: the display dims and tints and the row shows "Overlay". The mouse passes through the overlay. It does not appear in a screenshot. It covers a full-screen app. Switching back to Automatic removes it.
+Result:
+
+**34. Overlay colour.** Set the overlay to 1900 K at brightness 60 %. Judge the display on a white page and on a black page.
+Expected: white is about (0.30, 0.15, 0.15) and black about (0.15, 0, 0). The overlay cannot remove blue light, only tint it. The owner decides whether the limits (alpha 0.85, black lift 0.15) should be raised.
+Result:
+
+**35. Exclude a display.** Turn on "Exclude from adjustments" for one display.
+Expected: that display goes neutral and the other keeps its tint. Turning it off returns the tint.
+Result:
+
+**36. Per-display override.** With sync off and Automatic on, move a slider for one display.
+Expected: only that display changes, and the status reads "Manual until …". "Resume schedule" returns it to the schedule.
+Result:
+
+**37. Sleep and wake with two displays.** Warm tint on both displays, sleep the Mac for 1 minute, wake.
+Expected: both displays are tinted right after wake with their own settings. An overlay display shows its overlay again.
+Result:
+
+### Exceptions
+
+**38. Add an exception.** In Settings > Exceptions press Add and choose a running app. Bring it to the front.
+Expected: all displays go neutral at once and the status reads "Paused while <app> is in front". Switching to another app fades the current profile back in. Remove the exception with the − button.
+Result:
+
+### Shortcuts
+
+**39. Every default shortcut.** Press each default shortcut with the popover closed.
+Expected: ⌃⌥⌘P disables, and again enables. ⌃⌥⌘← warms and ⌃⌥⌘→ cools by one step. ⌃⌥⌘↑ brightens and ⌃⌥⌘↓ dims by one step. ⌃⌥⌘D toggles deep red. ⌃⌥⌘0 restores the display and disables Nachtlicht. With sync off, steps change the display selected in the popover.
+Result:
+
+**40. Emergency reset with an overlay active.** Keep item 33 active, then press ⌃⌥⌘0.
+Expected: the overlay disappears and Nachtlicht is disabled.
+Result:
+
+**41. Rebind a shortcut and relaunch.** In Settings > Shortcuts click "Warmer" and press ⌃⌥⌘W. Quit and relaunch.
+Expected: the row shows ⌃⌥⌘W and it works after relaunch.
+Result:
+
+**42. Bind a shortcut another app uses.** Record a combo that another app already uses as a global shortcut.
+Expected: the row shows "Unavailable — another app uses this shortcut". Nothing else breaks.
+Result:
+
+**43. Try to bind ⌘W.** Click a row and press ⌘W.
+Expected: it is rejected with "Use ⌃ or ⌥ as well — ⌘ alone clashes with app shortcuts". The recorder keeps recording. Esc cancels.
+Result:
+
+**44. Duplicate binding.** Click "Cooler" and press the combo of "Warmer".
+Expected: rejected with "Already used by Warmer".
+Result:
+
+**45. Close Settings while recording.** Click a shortcut so it shows "Type shortcut…", then close the Settings window.
+Expected: the hotkeys work again at once (try ⌃⌥⌘↑).
+Result:
+
+**46. Open the popover while recording.** Click a shortcut so it records, then open the menu bar popover.
+Expected: recording cancels and the row shows its old binding. The hotkeys work again.
+Result:
+
+**47. Emergency reset fallback.** Bind the emergency reset to a combo another app holds, or edit `config.json` to remove it, then relaunch.
+Expected: ⌃⌥⌘0 still works, and the row shows "Your shortcut is unavailable; using ⌃⌥⌘0".
+Result:

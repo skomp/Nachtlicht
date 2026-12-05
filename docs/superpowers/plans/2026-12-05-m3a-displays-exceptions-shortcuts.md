@@ -325,7 +325,7 @@ Code in this plan is a **proposal, not a requirement**. Be sceptical. Report def
 
 ### Task 8: Docs
 
-**Files:** `docs/manual-verification.md` (M3a section), `README.md`, `docs/decisions/0003-displays-and-overlay.md`.
+**Files:** `docs/manual-verification.md` (M3a section), `README.md`, `docs/decisions/0003-displays-overlay-exceptions-shortcuts.md`.
 
 - [ ] **ADR 0003:** stable keys, the routing rule, the overlay colour mapping and its limits (it cannot remove blue light, only tint), the exception priority and the shortcut defaults.
 - [ ] **M3a checklist**, each item with its expected result:
