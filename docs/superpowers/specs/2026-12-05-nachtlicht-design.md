@@ -1,6 +1,6 @@
 # Nachtlicht — Design
 
-Date: 2026-12-05 · Status: draft for approval
+Date: 2026-12-05 · Status: approved 2026-12-05
 
 ## 1. Intent
 
