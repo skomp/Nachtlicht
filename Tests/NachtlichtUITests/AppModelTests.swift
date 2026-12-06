@@ -92,8 +92,16 @@ struct AppModelTests {
         try Data("{not json".utf8).write(to: dir.appendingPathComponent("config.json"))
         let model = AppModel(store: ConfigStore(directory: dir), output: FakeOutput(), startDisabled: false, animationDuration: 0)
         #expect(model.configRecovered)
+        #expect(model.configBackupWritten)
         model.dismissRecoveryNotice()
         #expect(!model.configRecovered)
+    }
+
+    @Test func recoveryNoticeTextDependsOnBackup() {
+        #expect(recoveryNoticeText(backupWritten: true)
+            == "Your settings could not be read, so Nachtlicht started with defaults. The old file was kept as config.json.corrupt.")
+        #expect(recoveryNoticeText(backupWritten: false)
+            == "Your settings could not be read, so Nachtlicht started with defaults. The old file could not be kept.")
     }
 
     @Test func cleanConfigHasNoNotice() {

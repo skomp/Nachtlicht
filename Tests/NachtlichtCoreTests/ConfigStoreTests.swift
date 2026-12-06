@@ -85,15 +85,36 @@ private func write(_ text: String, to dir: URL) throws {
         let dir = freshDirectory()
         try write("{}", to: dir)
         let url = dir.appendingPathComponent("config.json")
+        let backup = dir.appendingPathComponent("config.json.corrupt")
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        defer {
+            for path in [url.path, backup.path] where FileManager.default.fileExists(atPath: path) {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+            }
+        }
         let result = ConfigStore(directory: dir).load()
         #expect(result.config == .defaults)
         #expect(result.recovered)
-        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        // The copy fails, so the file is moved aside; the bytes survive the next atomic save.
+        #expect(result.backupWritten)
+        #expect(FileManager.default.fileExists(atPath: backup.path))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        let mode = try FileManager.default.attributesOfItem(atPath: backup.path)[.posixPermissions] as? Int
         #expect(mode == 0o000)
-        // An unreadable file cannot be copied (Ruling P4).
-        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("config.json.corrupt").path))
+    }
+
+    @Test func backupWrittenReportedOnCorruptFile() throws {
+        let dir = freshDirectory()
+        try write("not json", to: dir)
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.recovered)
+        #expect(result.backupWritten)
+    }
+
+    @Test func backupNotWrittenWhenNothingRecovered() throws {
+        let result = ConfigStore(directory: freshDirectory()).load()
+        #expect(!result.recovered)
+        #expect(!result.backupWritten)
     }
 
     @Test func newerSchemaNotOverwritten() throws {

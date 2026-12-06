@@ -26,7 +26,7 @@ step() { echo "==> $*"; }
 step "swift --version"
 swift --version
 step "swift build"
-swift build -Xswiftc -warnings-as-errors
+swift build --build-tests -Xswiftc -warnings-as-errors
 step "swift test"
 swift test
 step "script tests"

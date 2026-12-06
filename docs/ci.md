@@ -22,6 +22,8 @@ Via the CLI: `gh workflow run ci.yml -f runner='"macos-latest"'`.
 2. Install Xcode with Swift 6.2 or later and the macOS 26 SDK, then select it:
    `sudo xcode-select -s /Applications/Xcode.app`. Check with `swift --version`.
 3. Install the GitHub CLI (`gh`); the release job uses it to create the draft.
+   The workflow checker (`scripts/tests/check_workflows.rb`) needs
+   `/usr/bin/ruby`, which ships with macOS (Apple has deprecated it).
 4. In the repository, open Settings, Actions, Runners, New self-hosted runner,
    choose macOS and ARM64, and follow the download and `./config.sh` steps.
    Keep the default labels `self-hosted`, `macOS`, `ARM64`.
@@ -49,8 +51,7 @@ In Keychain Access, select both Developer ID certificates (with their private
 keys), choose Export, format `.p12`, and set a password. Then:
 
 ```
-base64 -i cert.p12 | pbcopy
-gh secret set DEVELOPER_ID_CERT_P12      # paste
+base64 -i cert.p12 | gh secret set DEVELOPER_ID_CERT_P12
 gh secret set DEVELOPER_ID_CERT_PASSWORD
 rm cert.p12
 ```
@@ -84,6 +85,11 @@ checkout, with a 30 minute limit.
    `.sha256`, and creates a **draft** GitHub Release with both files. The
    keychain search list is restored and the temporary keychain deleted at the
    end, even on failure.
+   Deviation from spec section 6.3 ("notarize and staple the Extended app"):
+   the `.pkg`, not the `.app`, is notarized and stapled. The notarization of
+   the package covers the signature of the app nested inside it, and apps
+   installed by Installer carry no quarantine attribute, so Gatekeeper does not
+   assess them again at first launch.
 4. The sandboxed standard app is **not** attached to the release. It is a
    workflow artifact (`Nachtlicht-<version>-standard`, kept 7 days).
 5. Open the draft, check the files and notes, then publish it.

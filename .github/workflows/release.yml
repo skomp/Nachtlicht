@@ -98,7 +98,7 @@ jobs:
           while IFS= read -r line; do
             if [ -n "$line" ]; then existing+=("$line"); fi
           done < "$RUNNER_TEMP/keychains.before"
-          security list-keychains -d user -s "$kc" "${existing[@]}"
+          security list-keychains -d user -s "$kc" ${existing[@]+"${existing[@]}"}
           rm -f "$RUNNER_TEMP/cert.p12"
 
       - name: Build and sign both flavours

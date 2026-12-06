@@ -294,7 +294,7 @@ Expected: the backlight is restored, the app is replaced, and the install succee
 Result:
 
 **79. First release: hardened runtime.** Launch the installed app and use ambient light and flicker reduction.
-Expected: both still work under the hardened runtime, which confirms the `dlopen` assumption.
+Expected: both still work under the hardened runtime, which confirms the `dlopen` assumption. Also check that "Use current location" works in the signed release.
 Result:
 
 **80. First release: notarisation.** Run `spctl --assess --type execute -vv "/Applications/Nachtlicht Extended.app"`.
@@ -303,4 +303,8 @@ Result:
 
 **81. Remove the runner.** Before the repository goes public, remove the self-hosted runner (`docs/ci.md`).
 Expected: the runner no longer appears in the repository's runner list.
+Result:
+
+**82. Ad-hoc hardened runtime (before the first release).** Build Extended locally (`bash scripts/build-app.sh --flavour extended`), then run `codesign --force --sign - --options runtime --entitlements Resources/NachtlichtExtended.entitlements "build/Nachtlicht Extended.app"` and launch it. Use "Use current location", ambient light and flicker reduction.
+Expected: all three work under the hardened runtime, which confirms the `dlopen` assumption before an Apple account exists.
 Result:

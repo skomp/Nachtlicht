@@ -37,7 +37,7 @@ stay where they are and need no migration.
 
 ## Uninstall
 
-1. Quit Nachtlicht from its menu.
+1. In Settings, turn off Launch at login. Then quit Nachtlicht from its menu.
 2. Delete `/Applications/Nachtlicht Extended.app`.
 3. Delete `~/Library/Application Support/Nachtlicht/` (the standard build:
    `~/Library/Containers/io.github.skomp.nachtlicht/`).

@@ -95,6 +95,9 @@ sed -e "s|@EXECUTABLE@|$executable|g" \
 sign_args=(--force --sign "$identity")
 if [[ "$sandbox" == 1 ]]; then
     sign_args+=(--entitlements Resources/Nachtlicht.entitlements)
+else
+    # Unsandboxed, but a hardened-runtime app still needs the location entitlement.
+    sign_args+=(--entitlements Resources/NachtlichtExtended.entitlements)
 fi
 # A real identity (not ad-hoc) gets the hardened runtime and a secure
 # timestamp, as notarisation requires. This path cannot run without a

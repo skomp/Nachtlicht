@@ -16,7 +16,7 @@ Keyboard column: "yes" means a standard SwiftUI control (Tab with Full Keyboard 
 
 | Control | Label | Value spoken | Keyboard | Fix |
 |---|---|---|---|---|
-| Recovery notice text | its text | - | n/a | none |
+| Recovery notice text | its text (names the backup file only if one was written) | - | n/a | none |
 | Dismiss | Dismiss settings notice | - | yes | none |
 | Status line | text | - | n/a | none |
 | Automatic toggle | Automatic | on/off | yes | none |

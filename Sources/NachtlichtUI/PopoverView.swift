@@ -24,9 +24,7 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 12) {
             if model.configRecovered {
                 HStack(alignment: .top, spacing: 8) {
-                    Text(
-                        "Your settings could not be read, so Nachtlicht started with defaults. The old file was kept as config.json.corrupt."
-                    )
+                    Text(recoveryNoticeText(backupWritten: model.configBackupWritten))
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
                     Button("Dismiss") { model.dismissRecoveryNotice() }
@@ -141,4 +139,12 @@ struct PopoverView: View {
     }
 
     private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
+}
+
+/// The text of the settings-recovery notice; it promises a backup only when one was written.
+func recoveryNoticeText(backupWritten: Bool) -> String {
+    let base = "Your settings could not be read, so Nachtlicht started with defaults."
+    return backupWritten
+        ? base + " The old file was kept as config.json.corrupt."
+        : base + " The old file could not be kept."
 }

@@ -41,4 +41,12 @@ case "$out" in
     *DisplayServices*) ;;
     *) fail "check output does not name DisplayServices: $out" ;;
 esac
+ents=$(codesign -d --entitlements - --xml "build/Nachtlicht Extended.app" 2>/dev/null)
+case "$ents" in
+    *com.apple.security.personal-information.location*) ;;
+    *) fail "extended app lacks the location entitlement" ;;
+esac
+case "$ents" in
+    *com.apple.security.app-sandbox*) fail "extended app must not be sandboxed" ;;
+esac
 echo "PASS"

@@ -30,6 +30,7 @@ public final class AppModel {
     public private(set) var shortcutFailures: Set<ShortcutAction> = []
     /// True when the config file was unusable at launch and the app started with defaults. Observable.
     public private(set) var configRecovered = false
+    public private(set) var configBackupWritten = false
     /// True when the emergency reset runs on the default combo instead of the bound one.
     public private(set) var emergencyFellBack = false
     /// The subset of `shortcutFailures` whose combo the emergency reset holds. Observable.
@@ -147,8 +148,9 @@ public final class AppModel {
         self.animationDuration = max(animationDuration, 0)
         let loaded = store.load()
         configRecovered = loaded.recovered
+        configBackupWritten = loaded.backupWritten
         if loaded.recovered {
-            log.error("Config was unusable; started with defaults (original kept as config.json.corrupt)")
+            log.error("Config was unusable; started with defaults (backup written: \(loaded.backupWritten))")
         }
         let now = clock()
         var initial = AppState(config: loaded.config)
