@@ -80,7 +80,7 @@ temperature and 5 points for brightness.
 Expected: the external display is tinted within 1 s. The built-in display is unchanged.
 Result:
 
-**30. Sync off, different settings per display.** In Settings > Displays switch "Sync displays" off. In the popover pick each display and set a different temperature and brightness.
+**30. Sync off, different settings per display.** In Settings > Displays switch "Sync displays" off. With two displays online, the popover then shows a "Display" picker (it appears only when more than one display is online and Sync is off). Pick each display and set a different temperature and brightness.
 Expected: each display keeps its own values.
 Result:
 
@@ -97,7 +97,9 @@ Expected: the display dims and tints and the row shows "Overlay". The mouse pass
 Result:
 
 **34. Overlay colour.** Set the overlay to 1900 K at brightness 60 %. Judge the display on a white page and on a black page.
-Expected: white is about (0.30, 0.15, 0.15) and black about (0.15, 0, 0). The overlay cannot remove blue light, only tint it. The owner decides whether the limits (alpha 0.85, black lift 0.15) should be raised.
+Expected: a white page looks dim orange-red, with blue reduced but not removed. A black page looks visibly lifted to a dark red-grey, not true black. The overlay cannot remove blue light, only tint it.
+For reference: the composite on white is about (0.30, 0.15, 0.15) and on black about (0.15, 0, 0).
+Note: the owner decides whether to raise the limits (alpha 0.85, black lift 0.15) after this check.
 Result:
 
 **35. Exclude a display.** Turn on "Exclude from adjustments" for one display.
@@ -115,7 +117,7 @@ Result:
 ### Exceptions
 
 **38. Add an exception.** In Settings > Exceptions press Add and choose a running app. Bring it to the front.
-Expected: all displays go neutral at once and the status reads "Paused while <app> is in front". Switching to another app fades the current profile back in. Remove the exception with the − button.
+Expected: all displays fade to neutral within about 1 s and the status reads "Paused while <app> is in front". Switching to another app fades the current profile back in. Remove the exception with the − button.
 Result:
 
 ### Shortcuts
@@ -148,10 +150,10 @@ Result:
 Expected: the hotkeys work again at once (try ⌃⌥⌘↑).
 Result:
 
-**46. Open the popover while recording.** Click a shortcut so it records, then open the menu bar popover.
-Expected: recording cancels and the row shows its old binding. The hotkeys work again.
+**46. Open the popover while recording.** Click a shortcut so it records, then click the menu bar icon to open the popover.
+Expected: recording cancels, because the Settings window loses focus, and the row shows its old binding. The hotkeys work again.
 Result:
 
-**47. Emergency reset fallback.** Bind the emergency reset to a combo another app holds, or edit `config.json` to remove it, then relaunch.
+**47. Emergency reset fallback.** Bind the emergency reset to a combo another app already holds, then relaunch.
 Expected: ⌃⌥⌘0 still works, and the row shows "Your shortcut is unavailable; using ⌃⌥⌘0".
 Result:

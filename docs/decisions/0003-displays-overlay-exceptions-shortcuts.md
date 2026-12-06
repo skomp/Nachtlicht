@@ -52,7 +52,7 @@ An exception matches the frontmost app by exact bundle ID.
 - The emergency reset cannot be unbound. If its binding is missing, has no usable modifier or fails to register, it falls back once to the default ⌃⌥⌘0 (Ruling M3-7). It counts as failed only if the default also fails. Settings shows "Your shortcut is unavailable; using ⌃⌥⌘0" for the fallback.
 - `HotKeyCenter` rejects a combo without ⌃, ⌥ or ⌘, and a combo another action already holds. A rejected action shows "Unavailable". A combo that another app holds fails at Carbon and shows the same.
 - The recorder is stricter (Ruling M3-13). It rejects a combo without ⌃, ⌥ or ⌘, a combo with ⌘ but no ⌃ or ⌥ (⌘ or ⌘⇧ alone would take shortcuts such as ⌘W and ⌘Q), and a combo bound to another action. The cost is that ⌘-only global hotkeys cannot be bound.
-- While a recorder records, all hotkeys except the emergency reset are suspended, so a combo bound to another action reaches the recorder. Recording ends, and the hotkeys return, when the key is accepted, on Esc, when Clear is pressed, when the tab disappears, when the window or app resigns active, or when the popover takes a key press.
+- While a recorder records, all hotkeys except the emergency reset are suspended, so a combo bound to another action reaches the recorder. Recording ends, and the hotkeys return, when the key is accepted, on Esc, when Clear is pressed, when the tab disappears, when the Settings window resigns key or the app resigns active (opening the popover does this).
 - Defaults, all with ⌃⌥⌘: 0 emergency reset, P enable or disable, ← warmer, → cooler, ↑ brighter, ↓ dimmer, D toggle deep red.
 
 ## Step semantics

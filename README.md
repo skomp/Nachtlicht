@@ -79,7 +79,8 @@ Settings > Displays lists every connected display and every one remembered.
 
 - "Sync displays" (on by default) gives every display the same settings. Turn
   it off to set a display on its own: pick it in the popover, then use the
-  sliders.
+  sliders. The popover shows its display picker only when more than one
+  display is online and Sync is off.
 - Renderer: Automatic, Gamma table or Overlay. A display that gamma cannot
   drive uses the overlay, a click-through dimming window. The overlay dims and
   tints but cannot remove blue light, so it is weaker than gamma. It is hidden
