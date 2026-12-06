@@ -42,6 +42,18 @@ public enum AppEvent: Sendable {
     case stepBrighter
     case stepDimmer
     case toggleDeepRed
+    /// Turning it off resets the runtime factor to 1.
+    case setAmbientEnabled(Bool)
+    case setAmbientLimits(dark: Double, bright: Double)
+    case setAmbientSensitivity(brightLux: Double)
+    /// From the sensor controller; clamped to the user's limits. Runtime only.
+    case ambientFactorChanged(Double)
+    case setFlickerEnabled(Bool)
+    case setFlickerLevel(Double)
+    /// The user's level before the pin; nil when not pinned.
+    case backlightRestoreLevel(Double?)
+    /// Runtime only: nil when not pinned.
+    case backlightCompensationChanged(BacklightCompensation?)
 }
 
 public enum AppStatus: Equatable, Sendable {
@@ -59,11 +71,20 @@ public struct AppState: Equatable, Sendable {
     public var frontmostBundleID: String?
     /// The display the popover edits when sync is off.
     public var selectedDisplay: DisplayKey?
+    /// Runtime only: scales brightness on every display when ambient adaptation is on.
+    public var ambientFactor: Double
+    /// Runtime only: the pinned built-in display's gamma make-up.
+    public var backlightCompensation: BacklightCompensation?
 
-    public init(config: NachtlichtConfig, frontmostBundleID: String? = nil, selectedDisplay: DisplayKey? = nil) {
+    public init(
+        config: NachtlichtConfig, frontmostBundleID: String? = nil, selectedDisplay: DisplayKey? = nil,
+        ambientFactor: Double = 1, backlightCompensation: BacklightCompensation? = nil
+    ) {
         self.config = config
         self.frontmostBundleID = frontmostBundleID
         self.selectedDisplay = selectedDisplay
+        self.ambientFactor = ambientFactor
+        self.backlightCompensation = backlightCompensation
     }
 
     public mutating func reduce(_ e: AppEvent, now: Date, calendar: Calendar) {
@@ -161,6 +182,35 @@ public struct AppState: Equatable, Sendable {
         case .toggleDeepRed:
             // NaN counts as 0 (NaN > 0 is false), so the toggle turns it on.
             editAdjustment(now: now, calendar: calendar) { $0.deepRed = $0.deepRed > 0 ? 0 : 1 }
+        case .setAmbientEnabled(let on):
+            config.ambient.enabled = on
+            if !on { ambientFactor = 1 }
+        case .setAmbientLimits(let dark, let bright):
+            guard dark.isFinite, bright.isFinite else { return }
+            config.ambient.darkFactor = min(max(dark, 0.2), 1)
+            config.ambient.brightFactor = min(max(bright, config.ambient.darkFactor), 1)
+            ambientFactor = min(max(ambientFactor, config.ambient.darkFactor), config.ambient.brightFactor)
+        case .setAmbientSensitivity(let lux):
+            guard lux.isFinite else { return }
+            config.ambient.brightLux = min(max(lux, 50), 1000)
+        case .ambientFactorChanged(let f):
+            guard f.isFinite else { return }
+            ambientFactor = min(max(f, config.ambient.darkFactor), config.ambient.brightFactor)
+        case .setFlickerEnabled(let on):
+            config.flicker.enabled = on
+        case .setFlickerLevel(let l):
+            guard l.isFinite else { return }
+            config.flicker.backlightLevel = min(max(l, FlickerSettings.levelRange.lowerBound), FlickerSettings.levelRange.upperBound)
+        case .backlightRestoreLevel(let l):
+            if let l, !l.isFinite { return }
+            config.flicker.restoreLevel = l.map { min(max($0, 0), 1) }
+        case .backlightCompensationChanged(let c):
+            if let c {
+                guard c.factor.isFinite else { return }
+                backlightCompensation = BacklightCompensation(display: c.display, factor: min(max(c.factor, 0), 1))
+            } else {
+                backlightCompensation = nil
+            }
         }
     }
 
@@ -231,10 +281,24 @@ public struct AppState: Equatable, Sendable {
         return displayAdjustment(key, at: date, calendar: calendar)
     }
 
-    /// Identity when neutral; otherwise the gains with the safety floor applied.
+    /// Identity when neutral; otherwise the gains with the safety floor applied. The ambient factor
+    /// (every display) and the backlight compensation (its display) scale the brightness first, so the
+    /// floor still holds. The sliders keep showing the user's own values.
+    /// When the adjustment is nil (disabled, exception, excluded) but a compensation below 1 is still set
+    /// for this display (the backlight is fading back from the pin), the result is neutral colour at
+    /// brightness `c`, so the perceived brightness does not overshoot during the fade.
     public func effectiveGains(for key: DisplayKey, at date: Date, calendar: Calendar) -> ChannelGains {
-        effectiveAdjustment(for: key, at: date, calendar: calendar).map { gains(for: $0, floor: config.safetyFloor) }
-            ?? .identity
+        guard var a = effectiveAdjustment(for: key, at: date, calendar: calendar) else {
+            if let c = backlightCompensation, c.display == key, c.factor < 1 {
+                var neutral = DisplayAdjustment.neutral
+                neutral.brightness = c.factor
+                return gains(for: neutral, floor: config.safetyFloor)
+            }
+            return .identity
+        }
+        if config.ambient.enabled { a.brightness *= ambientFactor }
+        if let c = backlightCompensation, c.display == key { a.brightness *= c.factor }
+        return gains(for: a, floor: config.safetyFloor)
     }
 
     /// Identity when disabled; the safety floor is applied here, not baked into stored values.

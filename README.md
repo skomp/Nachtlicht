@@ -114,6 +114,35 @@ refused). Defaults:
 A step is 25 mired for temperature and 5 points for brightness. If another
 app already uses a combo, the row says "Unavailable".
 
+### Ambient light and flicker reduction (Extended build only)
+
+These features use private macOS interfaces, so they exist only in the
+Extended build. The standard build has no "Ambient & Backlight" tab.
+
+- Ambient light: the screen dims in a dark room. Settings > Ambient & Backlight
+  sets the dark-room and bright-room brightness and the sensitivity (the lux at
+  which full brightness is reached, 50 to 1000). The sensor is read every
+  1.5 s, only while this is on. The change is slow and gentle, and the safety
+  floor still applies.
+- Flicker reduction: Nachtlicht holds the built-in display's backlight at a
+  fixed level (10 % to 100 %) and dims through the colour tables instead. Pick a
+  level at or above your usual brightness; below it the screen gets dimmer. The
+  brightness keys move the fixed level, and it stays there. The previous level
+  returns when you turn the mode off, disable Nachtlicht, press the emergency
+  reset or quit. After a crash it returns at the next launch.
+- Honest note: whether this display flickers at low brightness has not been
+  measured, so this mode makes no promise that it helps. The compensation
+  assumes light is proportional to the backlight level; that is also
+  unmeasured, so check the result by eye. At very low brightness the safety
+  floor limits the compensation, so the held screen can look a little brighter
+  than before.
+- Turn auto-brightness off while the backlight is held. The system drifts the
+  level by a few percent and Nachtlicht puts it back only after it settles, so
+  a large drift is visible for a few seconds.
+- Watching pauses while the Mac or display sleeps and resumes about 2 s after
+  wake. If the built-in panel level cannot be read (lid closed with an external
+  display), your saved level is kept and restored when it can be read again.
+
 ### Emergency reset: ⌃⌥⌘0
 
 Press Control-Option-Command-0 to restore the display at once. This also
