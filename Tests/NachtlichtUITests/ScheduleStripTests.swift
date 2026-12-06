@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import NachtlichtCore
+@testable import NachtlichtUI
+
+private let berlin: Calendar = {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    return c
+}()
+
+private func at(_ y: Int, _ mo: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0) -> Date {
+    berlin.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi))!
+}
+
+private let schedule: ScheduleConfig = {
+    var s = NachtlichtConfig.defaults.schedule
+    s.location = GeoLocation(latitude: 53.6, longitude: 9.87)
+    return s
+}()
+
+private func target(_ t: Date) -> ScheduleTarget { Schedule.target(at: t, schedule: schedule, calendar: berlin) }
+
+@Suite struct ScheduleStripTests {
+    @Test func samplesCoverTheDayEveryFiveMinutes() {
+        let s = stripSamples(on: at(2026, 12, 6, 15), schedule: schedule, calendar: berlin)
+        #expect(s.count == 289)
+        #expect(s.first?.fraction == 0)
+        #expect(s.last?.fraction == 1)
+        #expect(s.first?.adjustment == target(at(2026, 12, 6)).adjustment)
+        // 22:30 is sample 270.
+        #expect(s[270].adjustment == target(at(2026, 12, 6, 22, 30)).adjustment)
+        #expect(abs(s[270].fraction - 22.5 / 24) < 1e-9)
+    }
+
+    @Test func dstDaysHaveTheirRealLength() {
+        let short = stripSamples(on: at(2027, 3, 28, 12), schedule: schedule, calendar: berlin)
+        let long = stripSamples(on: at(2026, 10, 25, 12), schedule: schedule, calendar: berlin)
+        #expect(short.count == 277)
+        #expect(long.count == 301)
+        #expect(short.last?.fraction == 1)
+        #expect(long.last?.fraction == 1)
+        #expect(zip(long, long.dropFirst()).allSatisfy { $0.fraction < $1.fraction })
+    }
+
+    @Test func onScreenWhenSteady() {
+        let t = target(at(2026, 12, 6, 12))
+        #expect(t.transitioningTo == nil)
+        #expect(profilesOnScreen(.automatic(t)) == [t.activeProfile])
+    }
+
+    @Test func onScreenDuringAFadeIsBothProfiles() {
+        let fading = (0..<288).lazy.map { target(at(2026, 12, 6).addingTimeInterval(Double($0) * 300)) }
+            .first { $0.transitioningTo != nil }!
+        #expect(profilesOnScreen(.automatic(fading)) == [fading.activeProfile, fading.transitioningTo!])
+    }
+
+    @Test func nothingOnScreenWhenOverriddenOrOff() {
+        #expect(profilesOnScreen(.override(until: nil)).isEmpty)
+        #expect(profilesOnScreen(.manual).isEmpty)
+        #expect(profilesOnScreen(.disabled(until: nil)).isEmpty)
+        #expect(profilesOnScreen(.exception(appName: "Photoshop")).isEmpty)
+    }
+
+    @Test func headers() {
+        let steady = ScheduleTarget(
+            adjustment: .neutral, activeProfile: .evening, transitioningTo: nil, nextProfile: .night,
+            nextTransitionStart: .distantFuture, nextTransitionEnd: .distantFuture, nextUpdate: .distantFuture)
+        #expect(profileHeader(.evening, target: steady, previewing: nil) == "Evening · active now")
+        #expect(profileHeader(.night, target: steady, previewing: nil) == "Night")
+        #expect(profileHeader(.night, target: steady, previewing: .night) == "Night · previewing")
+        #expect(profileHeader(.evening, target: steady, previewing: .evening) == "Evening · previewing")
+        var fade = steady
+        fade.transitioningTo = .night
+        #expect(profileHeader(.evening, target: fade, previewing: nil) == "Evening · fading out")
+        #expect(profileHeader(.night, target: fade, previewing: nil) == "Night · fading in")
+    }
+
+    @Test func bannerCopy() {
+        #expect(previewBannerText(.night, secondsLeft: 4) == "Previewing Night. Back to the current look in 4 s.")
+    }
+
+    @Test func accessibilityLabelListsStarts() {
+        let starts: [(kind: ProfileKind, start: Date)] = [(.evening, at(2026, 12, 6, 16, 5)), (.night, at(2026, 12, 6, 22))]
+        let label = stripAccessibilityLabel(starts: starts, calendar: berlin, locale: Locale(identifier: "en_GB"))
+        #expect(label == "Today's schedule: Evening from 16:05, Night from 22:00")
+    }
+}
