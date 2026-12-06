@@ -288,6 +288,9 @@ public final class AppModel {
             lastEvaluated = now
             let late = scheduledEvaluation.map { now.timeIntervalSince($0) > Self.lateEvaluationTolerance } ?? false
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
+        case .setProfile where state.preview != nil:
+            // A slider drag during a preview: retarget the running fade-in instead of cutting it short.
+            applyAndSchedule(now: now, mode: .followAnimation)
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry, .setSyncDisplays, .setDisplayExcluded,
             .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException,

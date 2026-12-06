@@ -320,5 +320,6 @@ Expected: the screen fades to the Evening look (its temperature, brightness and 
 Result:
 
 **85. Preview while disabled, and ending early.** Disable Nachtlicht, then move a Night slider; then move it again and close Settings within 6 s.
-Expected: the Night look shows although Nachtlicht is disabled and returns to off afterwards; closing Settings ends the preview at once; the emergency reset shortcut during a preview also ends it at once.
+Repeat the "move, then within 6 s" part once each for: the red close button, ⌘W, ⌘H (hide), and the emergency reset shortcut.
+Expected: the Night look shows although Nachtlicht is disabled and returns to off afterwards. The close button, ⌘W and the emergency reset end the preview at once. ⌘H may leave it until the 6 s are up (known; note what you see).
 Result:

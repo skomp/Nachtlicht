@@ -23,6 +23,18 @@ struct SchedulePreviewTests {
         #expect(r.out.applied.last != before)
     }
 
+    /// A drag sends `.setProfile` and `previewProfile` on every tick; a tick must not cut the fade-in short.
+    @Test func sliderDragKeepsFadingIn() throws {
+        let r = try ExtendedControllerTests().rig(animationDuration: 0.6)
+        r.model.previewProfile(.evening)
+        var p = r.model.state.config.schedule.evening
+        p.adjustment.brightness = 0.37
+        r.model.send(.setProfile(.evening, p))
+        r.model.previewProfile(.evening)
+        #expect(r.model.state.preview == .evening)
+        #expect(r.out.applied.last != profileGains(r, .evening))
+    }
+
     @Test func previewEndsSixSecondsAfterLastChange() throws {
         let r = try rig()
         let before = r.out.applied.last
