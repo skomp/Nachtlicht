@@ -6,7 +6,18 @@
 # register directories itself. All of them live under one root created here
 # at source time, and that root is removed on EXIT of the sourcing script.
 _LIB_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/nachtlicht-test.XXXXXX")
-trap 'rm -rf "$_LIB_ROOT"' EXIT
+_LIB_ON_EXIT=""
+_lib_exit() {
+    [ -z "$_LIB_ON_EXIT" ] || eval "$_LIB_ON_EXIT" || true
+    rm -rf "$_LIB_ROOT"
+}
+trap _lib_exit EXIT
+
+# on_exit <cmd>: run <cmd> (eval'd, in order added) when the sourcing script
+# exits, before the temp root is removed. For killing test processes.
+on_exit() {
+    _LIB_ON_EXIT="${_LIB_ON_EXIT:+$_LIB_ON_EXIT; }$1"
+}
 
 fail() {
     echo "FAIL: $*" >&2
