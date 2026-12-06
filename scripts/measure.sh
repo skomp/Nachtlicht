@@ -60,6 +60,25 @@ summarise_samples() {
         }'
 }
 
+# pm_wakeups <pid>: reads powermetrics --samplers tasks text on stdin and
+# prints the mean interrupt wake-ups/s for the pid; prints nothing and returns
+# 1 when no row matches. A row matches when some field after the first equals
+# the pid and every field after it is numeric, so names with spaces work.
+# Which numeric column is "Intr wakeups" is unverified (needs sudo): it takes
+# the second-to-last field.
+pm_wakeups() {
+    awk -v pid="$1" '
+        {
+            for (i = 2; i <= NF - 2; i++) {
+                if ($i != pid) continue
+                ok = 1
+                for (j = i + 1; j <= NF; j++) if ($j !~ /^[0-9]+(\.[0-9]+)?$/) ok = 0
+                if (ok) { s += $(NF - 1); n++; break }
+            }
+        }
+        END { if (n) printf "%.3f\n", s / n; else exit 1 }'
+}
+
 [ -z "${MEASURE_LIB_ONLY:-}" ] || return 0
 
 seconds=120
@@ -116,16 +135,19 @@ fi
 base=$(printf '%s\n' "$samples" | head -n 1 | awk '{ sub(/[^0-9.]+$/, "", $3); print $3 }')
 rows=$(printf '%s\n' "$samples" | tail -n +2)
 
+pm_rate=""
 if [ -n "$pm_pid" ]; then
     wait "$pm_pid" 2>/dev/null || true
-    # powermetrics task rows end with "... intr-wakeups/s pkg-idle-wakeups/s".
-    # Use the interrupt wake-ups of the pid's row, averaged over the samples.
-    # Column layout is unverified (needs sudo); check against the raw output.
-    pm_wake=$(awk -v pid="$pid" '$2 == pid && NF >= 4 { s += $(NF - 1); n++ }
-        END { if (n) printf "%.3f", s / n; else printf "0" }' "$wake_file")
+    pm_rate=$(pm_wakeups "$pid" <"$wake_file" || true)
+fi
+if [ -n "$pm_rate" ]; then
     # Feed it through the same function as a cumulative count (w * sample number).
-    rows=$(printf '%s\n' "$rows" | awk -v w="$pm_wake" '{ print $1, $2, w * NR }')
-    printf '%s\n' "$rows" | summarise_samples "$label" 0 "$suffix"
+    printf '%s\n' "$rows" | awk -v w="$pm_rate" '{ print $1, $2, w * NR }' |
+        summarise_samples "$label" 0 "$suffix"
 else
+    if [ -n "$pm_pid" ]; then
+        echo "measure.sh: powermetrics output had no row for pid $pid; using top idlew" >&2
+        suffix=" (top idlew, powermetrics found no rows)"
+    fi
     printf '%s\n' "$rows" | summarise_samples "$label" "$base" "$suffix"
 fi

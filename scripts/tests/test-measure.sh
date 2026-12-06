@@ -32,6 +32,13 @@ assert_eq '| cum | 0.00 | 0.00 | 0.7 | 10 | PASS |' "$row" "cumulative idlew bel
 row=$(printf '0.0 10M 0\n' | summarise_samples lbl "" " (powermetrics)")
 assert_eq '| lbl (powermetrics) | 0.00 | 0.00 | 0.0 | 10 | PASS |' "$row" "suffix"
 
+# powermetrics parsing: names with spaces match; no match fails (no zero).
+r=$(printf 'Name ID CPU\nMy App 777 1.0 0.5 0.0 2.0 1.0\nMy App 777 1.0 0.5 0.0 4.0 1.0\n' | pm_wakeups 777)
+assert_eq 3.000 "$r" "pm_wakeups mean, spaced name"
+rc=0; r=$(printf 'Other 12 1.0 0.5 0.0 2.0 1.0\nNachtlicht 5 x\n' | pm_wakeups 777) || rc=$?
+assert_eq 1 "$rc" "pm_wakeups no match exits 1"
+assert_eq "" "$r" "pm_wakeups no match prints nothing"
+
 # Missing process: exit 1 and the hint on stderr.
 name="nachtlicht-measure-test-$$"
 rc=0

@@ -36,10 +36,16 @@ How it measures:
 - `top`'s `idlew` column is a cumulative count (checked on macOS 26). The script
   takes the count at the dropped first sample as the baseline and divides the
   growth by the sampling time.
+- `top`'s `idlew` counts only package idle wake-ups, so it may undercount
+  (a 10 Hz timer loop read about 3.6 per second). When the `top` figure is
+  close to the mark of 1 per second, repeat the run with `sudo` to get the
+  `powermetrics` figure for the wake-up column.
 - With `sudo scripts/measure.sh ...`, wake-ups come from `powermetrics
   --samplers tasks` instead, and the row says `(powermetrics)`. That path needs
   root and its column parsing has not been verified on a real run; compare it
-  with the raw `powermetrics` output the first time.
+  with the raw `powermetrics` output the first time. If `powermetrics` shows no
+  row for the process, the script warns on stderr and falls back to `top`,
+  marking the row `(top idlew, powermetrics found no rows)`.
 
 ## Stable states
 
