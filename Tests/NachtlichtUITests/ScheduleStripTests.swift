@@ -103,4 +103,27 @@ private func target(_ t: Date) -> ScheduleTarget { Schedule.target(at: t, schedu
         #expect(stripSentence(status: .disabled(until: nil), schedule: fading, calendar: berlin, locale: gb)
             == "Now: Disabled. Schedule: Evening → Night.")
     }
+
+    @Test func timingKeyIgnoresTheLook() {
+        let day = at(2026, 12, 6, 15)
+        var edited = schedule
+        edited.evening.adjustment.brightness = 0.37
+        edited.night.adjustment.kelvin = 1900
+        #expect(StripTimingKey(day: day, schedule: schedule, calendar: berlin)
+            == StripTimingKey(day: day, schedule: edited, calendar: berlin))
+        var moved = schedule
+        moved.evening.transitionMinutes = 30
+        #expect(StripTimingKey(day: day, schedule: schedule, calendar: berlin)
+            != StripTimingKey(day: day, schedule: moved, calendar: berlin))
+    }
+
+    @Test func colouringCachedTimingMatchesTheSchedule() {
+        var edited = schedule
+        edited.evening.adjustment = DisplayAdjustment(kelvin: 2200, deepRed: 0.3, brightness: 0.37)
+        let timing = stripTiming(on: at(2026, 12, 6, 15), schedule: schedule, calendar: berlin)
+        let coloured = timing.map { ($0.fraction, $0.adjustment(in: edited)) }
+        let direct = stripSamples(on: at(2026, 12, 6, 15), schedule: edited, calendar: berlin)
+        #expect(coloured.count == direct.count)
+        #expect(zip(coloured, direct).allSatisfy { $0.0 == $1.fraction && $0.1 == $1.adjustment })
+    }
 }

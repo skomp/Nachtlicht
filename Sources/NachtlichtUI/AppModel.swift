@@ -306,10 +306,11 @@ public final class AppModel {
             lastEvaluated = now
             let late = scheduledEvaluation.map { now.timeIntervalSince($0) > Self.lateEvaluationTolerance } ?? false
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
-        case .setProfile where state.preview != nil:
-            // A slider drag during a preview: retarget the running fade-in instead of cutting it short.
+        case .setProfile:
+            // A slider drag must never cut a running jump short (a preview fading in, or the fade back
+            // after one): retarget it. Without a running jump this applies at once, like `.immediate`.
             applyAndSchedule(now: now, mode: .followAnimation)
-        case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
+        case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry, .setSyncDisplays, .setDisplayExcluded,
             .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException,
             .setAmbientLimits, .setAmbientSensitivity:

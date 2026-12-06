@@ -178,3 +178,26 @@ struct LiveProfileEditTests {
         #expect(r.model.previewEndsAt == nil)
     }
 }
+
+@MainActor
+struct LiveEditFadeTests {
+    /// Night previewed, then a drag on the on-screen Day: the jump back must keep fading on the next tick.
+    @Test func dragOnScreenProfileAfterPreviewKeepsFading() throws {
+        let r = try ExtendedControllerTests().rig(animationDuration: 0.6) {
+            $0.automatic = true
+            $0.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
+        }
+        func edit(_ kind: ProfileKind, _ b: Double) {
+            var p = r.model.state.config.schedule[kind]
+            p.adjustment.brightness = b
+            r.model.send(.setProfile(kind, p))
+            r.model.editedProfileLook(kind)
+        }
+        edit(.night, 0.37)
+        edit(.day, 0.74)
+        edit(.day, 0.73)
+        #expect(r.model.state.preview == nil)
+        let day = r.model.state.config.schedule.day.adjustment
+        #expect(r.out.applied.last != gains(for: day, floor: r.model.state.config.safetyFloor))
+    }
+}

@@ -21,9 +21,9 @@ struct ScheduleStripView: View {
         let dayStart = calendar.startOfDay(for: now)
         let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart.addingTimeInterval(86_400)
         let length = dayEnd.timeIntervalSince(dayStart)
-        let samples = stripSamples(on: now, schedule: config.schedule, calendar: calendar)
-        let stops = samples.map {
-            let g = gains(for: $0.adjustment, floor: config.safetyFloor)
+        let timing = StripTimingCache.timing(on: now, schedule: config.schedule, calendar: calendar)
+        let stops = timing.map {
+            let g = gains(for: $0.adjustment(in: config.schedule), floor: config.safetyFloor)
             return Gradient.Stop(color: Color(red: g.r, green: g.g, blue: g.b), location: $0.fraction)
         }
         let nowFraction = min(max(now.timeIntervalSince(dayStart) / length, 0), 1)

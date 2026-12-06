@@ -164,9 +164,6 @@ struct ScheduleSettingsView: View {
             .accessibilityLabel("\(kind.title) transition")
             .accessibilityValue(spokenMinutes(settings.transitionMinutes))
 
-            if model.state.preview == kind, let ends = model.previewEndsAt {
-                PreviewBanner(model: model, kind: kind, endsAt: ends)
-            }
             slider(
                 "Temperature: \(Int(settings.adjustment.kelvin.rounded())) K", label: "\(kind.title) temperature",
                 value: settings.adjustment.kelvin, range: 500...6500,
@@ -196,6 +193,10 @@ struct ScheduleSettingsView: View {
                 new.adjustment.deepRed = v
                 model.send(.setProfile(kind, new))
                 model.editedProfileLook(kind)
+            }
+            // Below the last slider, so appearing and disappearing moves nothing under the pointer.
+            if model.state.preview == kind, let ends = model.previewEndsAt {
+                PreviewBanner(model: model, kind: kind, endsAt: ends)
             }
         } header: {
             Text(profileHeader(kind, target: target, previewing: model.state.preview))
