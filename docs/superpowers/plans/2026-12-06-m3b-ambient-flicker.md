@@ -33,6 +33,7 @@ Measurements: `docs/spikes/2026-12-06-backlight.md`.
 | Backlight set | Visibly changes the light. There is no fade of its own, and an immediate read returns the new value. |
 | Brightness keys | Each press is a step of 1/16 (0.0625), with a system glide of about 0.4 s. A set issued during the glide is overridden. |
 | Auto-brightness drift | About 0.4 %, arriving 2–4 s after the light changes. A re-pin within 0.2 s was invisible to the owner. |
+| Backlight notification | `DisplayServicesRegisterForBrightnessChangeNotifications(CGDirectDisplayID, UnsafeMutableRawPointer? /* observer */, CFNotificationCallback) -> Int32` (0 = ok) and `DisplayServicesUnregisterForBrightnessChangeNotifications(CGDirectDisplayID, UnsafeMutableRawPointer?) -> Int32` (the unregister signature is inferred, not probed). The callback runs on a background thread; `userInfo["value"]` is the new level. A key press gives one notification; auto-brightness gives about 60 per second, each a step of about 0.00005, and can drift by 12 % in total over 5 s. |
 | Sensor functions | `IOHIDEventSystemClientCreate(CFAllocator?)`, `IOHIDEventSystemClientSetMatching(client, ["PrimaryUsagePage": 0xFF00, "PrimaryUsage": 4])`, `IOHIDEventSystemClientCopyServices` (returns 1 service), `IOHIDServiceClientCopyEvent(service, 12, 0, 0)`, `IOHIDEventGetFloatValue(event, 12 << 16)` = lux; all from `/System/Library/Frameworks/IOKit.framework/IOKit` |
 | Sensor values and cost | 2–150 lux indoors and 8–9 lux in a dark room. A read takes about 0.27 ms. It works unsandboxed, and the Extended build is unsandboxed by design. |
 
@@ -45,7 +46,8 @@ Measurements: `docs/spikes/2026-12-06-backlight.md`.
 - **Polling:**
   - No polling while the state is stable.
   - The ambient sensor is polled every 1.5 s, and only while ambient adaptation is on.
-  - The backlight is watched only while the pin is active: through a change notification if the Task 4 probe finds one, otherwise by polling every 1.0 s. This is the least polling that still handles brightness keys and auto-brightness, which spec §6.4 requires.
+  - The backlight is watched only while the pin is active, through the change notification (measured, see the table). Polling every 1.0 s is only the fallback when the notification symbol is missing.
+  - The notification handler hops to the main actor and only records the level and re-arms a timer, because auto-brightness sends about 60 per second.
 - **Safety floor:**
   - The floor is enforced in Core. Neither the ambient factor nor the backlight compensation pushes brightness below it.
   - Brightness is perceived light.
@@ -226,9 +228,10 @@ public func backlightFade(from: Double, to: Double, duration: TimeInterval = 1.0
 ```
 - A reading within `tolerance` of `target` gives `.none`.
 - Any other reading starts or continues a settle window. The window restarts whenever the level moves by more than `tolerance`.
+- The pinner remembers the largest **single** step between consecutive observations in the window (the first one is measured from `target`).
 - Once the level has held still for `settleTime`:
-  - If it differs from `target` by `keyThreshold` or more, the result is `.adopt(level)`, and the target becomes that level. This is the user's brightness key.
-  - Otherwise the result is `.set(target)`, which undoes auto-brightness drift.
+  - If that largest single step is `keyThreshold` or more, the result is `.adopt(level)`, and the target becomes that level. This is the user's brightness key (one notification per press).
+  - Otherwise the result is `.set(target)`, which undoes auto-brightness drift, however large in total.
 - A nil or non-finite reading gives `.none`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -242,6 +245,8 @@ public func backlightFade(from: Double, to: Double, duration: TimeInterval = 1.0
     - Readings: 0.79 at 0 s, 0.75 at 0.2 s, 0.6875 at 0.45 s, then 0.6875 at 0.7 s and 1.0 s.
     - Result: `.adopt(0.6875)` at 1.0 s and not earlier, and the target is now 0.6875.
   - `secondKeyPressDuringSettleRestartsWindow`.
+  - `largeSlowDriftIsRepinnedNotAdopted`: target 0.375; readings fall by 0.00051 every 0.016 s down to 0.331 (a total of more than 0.04, every single step below 0.05), then hold for 0.6 s; the result is `.set(0.375)`, never `.adopt`.
+  - `slowDriftBeyondKeyThresholdIsRepinned`: the same, but falling to 0.301 (total 0.074); the result is still `.set(0.375)`.
   - `nilReadingIgnored`.
   - `fadeEndsExactlyOnTarget`:
     - 0.577 → 0.85 over 1 s gives 30 values.
@@ -263,13 +268,13 @@ public func backlightFade(from: Double, to: Double, duration: TimeInterval = 1.0
   - `readLux()`: returns nil when no event is available.
 - `public final class DisplayServicesBacklight: BacklightControl`
   - `public init?()`: returns nil if a symbol is missing, there is no built-in display, or `CanChangeBrightness` is false.
-  - `startObservingChanges`: uses the notification found in Step 0, resolved through `dlsym` like the rest; returns false if Step 0 found none or the symbol is missing.
+  - `startObservingChanges`: registers through the measured `DisplayServicesRegisterForBrightnessChangeNotifications`, resolved through `dlsym` like the rest, with a C callback that hops to the main actor. Returns false if the symbol is missing or the call does not return 0. `stopObservingChanges` unregisters.
   - It acts only on the display with `CGDisplayIsBuiltin`, re-resolved on each call because display IDs can change.
 - Implementation notes:
   - Use the symbols and values in the measured table exactly. They come from the spike; treat them as measured.
   - Clamp every set to 0...1.
 
-- [ ] **Step 0 (controller, with the owner present; not the implementer):** a throwaway, read-only probe looks for a backlight change notification while the owner presses a brightness key once on cue. Candidates to try (unverified): a `DisplayServices` brightness-change registration symbol, and the IOKit display-parameter notifications. The probe sets nothing. Record the result, positive or negative, in `docs/spikes/2026-12-06-backlight.md` and give the implementer the exact symbol and signature that worked, or "none".
+- [x] **Step 0 (done 2026-12-06, owner present):** the read-only probe found the notification; see the measured table and the spike doc.
 - [ ] **Step 1:** Implement both providers.
   - The tests do not call them, under the HARD RULE.
   - Add a doc comment on each type that names the spike document.
@@ -378,6 +383,7 @@ public func backlightFade(from: Double, to: Double, duration: TimeInterval = 1.0
   - the backlight compensation, and that it assumes light proportional to the backlight level, which is unmeasured and checked by eye;
   - why backlight polling, if used, is allowed despite the anti-goal: spec §6.4 requires handling keys and auto-brightness, and only runs while the opt-in mode is on;
   - that flicker remains unmeasured;
+  - that auto-brightness drift is re-pinned only once it settles, so with auto-brightness on a large drift is visible for a few seconds; the README recommends turning auto-brightness off while using the mode;
   - Ruling M3b-1 (config).
 - [ ] **Spike doc:** change the line "and re-balance the gamma dimming" to say the compensation ratio is kept, and refer to ADR 0004.
 - [ ] **Checklist** (Extended build, items from 49 on, each with an observable expected result and a blank "Result:"):
@@ -385,10 +391,10 @@ public func backlightFade(from: Double, to: Double, duration: TimeInterval = 1.0
   - turning ambient off restores the plain profile brightness;
   - turning flicker reduction on fades the backlight to the set level within about 1 s, and the screen does not look brighter or darker afterwards (fixed level at or above the user's own);
   - a brightness key moves the fixed level, and it stays there;
-  - auto-brightness drift is invisible;
+  - with auto-brightness on, covering the sensor: the backlight drifts, then returns to the fixed level within a few seconds of the drift ending;
   - disable, the emergency reset and quit each bring back the previous backlight level, immediately for the emergency reset and quit;
   - `kill -9` while pinned, then relaunch, restores the earlier level;
   - the sensitivity slider: at a lower setting, the same room light gives a brighter screen;
   - the standard build shows no "Ambient & Backlight" tab.
-- [ ] **README:** an Extended-only section with an honest note on flicker.
+- [ ] **README:** an Extended-only section with an honest note on flicker, and the recommendation to turn auto-brightness off while the backlight is held.
 - [ ] Commit `docs: M3b manual verification, README and ADR 0004`.

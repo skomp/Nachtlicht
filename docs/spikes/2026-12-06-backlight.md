@@ -38,3 +38,14 @@ Measured on the owner's MacBook Air M5 (Mac17,4, macOS 27.2), with the owner at 
 - `IOHIDEventSystemClientCreate`, matched with `PrimaryUsagePage` 0xFF00 and `PrimaryUsage` 4, finds one service. All symbols come from `IOKit` through `dlsym`.
 - `IOHIDServiceClientCopyEvent(service, 12, 0, 0)` returns the event. `IOHIDEventGetFloatValue(event, 12 << 16)` gives the lux value.
 - Readings: 8–9 lux in the owner's dark room at night. One read costs about 0.27 ms. The binary ran unsandboxed; the Extended build is unsandboxed by design.
+
+## Backlight change notification (read-only probe, same day)
+
+- `DisplayServicesRegisterForBrightnessChangeNotifications(CGDirectDisplayID display, void *observer, CFNotificationCallback callback) -> int32` exists and returns 0. The disassembly shows three arguments passed on to `DisplayServicesAddNotification`; `DisplayServicesUnregisterForBrightnessChangeNotifications` also exists. The probe passed the display ID as the observer.
+- The callback runs on a **background thread**. The name is `DisplayServicesBrightness`, and `userInfo["value"]` holds the new level as a number.
+- A brightness key press gives **one** notification carrying the key's target level (0.388 → 0.3125, then 0.3125 → 0.375).
+- Auto-brightness gives a **stream** of about 60 notifications per second, each a step of about 0.00005. Covering the sensor this time moved the level from 0.375 to 0.331 (−12 %) over about 5 s, much more than the 0.4 % seen earlier; uncovering moved it back up over about 3.5 s.
+- Consequences:
+  - No polling is needed: watch the notification while the pin is active.
+  - Tell a key press from auto-brightness by the size of a **single** step between consecutive observations, not by the total change: auto-brightness can drift by close to a key step in total.
+  - With auto-brightness on, a large drift is visible for a few seconds before the re-pin. The docs recommend turning auto-brightness off while using the mode.
