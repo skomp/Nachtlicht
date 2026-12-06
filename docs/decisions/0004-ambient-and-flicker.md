@@ -62,7 +62,7 @@ The mode makes no claim that the panel flickers or that a fixed level helps. Nob
 ## Ruling M3b-1: config
 - The config stays at `schemaVersion` 3. The new keys (`ambient`, `flicker`) are optional and default when absent. Older readers ignore unknown keys.
 - The Extended app has its own config path (unsandboxed, bundle `local.nachtlicht.extended`: `~/Library/Application Support/Nachtlicht/config.json`), so it never shares a file with the sandboxed standard app.
-- Ruling R7: this relies on the sandbox. A standard build made with `--no-sandbox` is also unsandboxed and uses the same path as the Extended app. They would then share one file, and a standard app that loads and saves it could drop the `flicker.restoreLevel` it does not know. Do not run both flavours unsandboxed side by side.
+- Ruling R7: this relies on the sandbox. A standard build made with `--no-sandbox` is also unsandboxed and uses the same path as the Extended app. They would then share one file, so settings (and a leftover `flicker.restoreLevel`) would be shared and could be overwritten by the other app. Do not run both flavours unsandboxed side by side.
 
 ## Consequences
 - The pin depends on unmeasured private-API behaviour (notification payload, level after wake). The checklist covers lid, sleep and wake, `kill -9` and the emergency reset.
