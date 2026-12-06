@@ -4,6 +4,11 @@
 # Fails the install if the copy is still running after 10 s.
 # NACHTLICHT_PREINSTALL_DRY_RUN=1 only reports. NACHTLICHT_PREINSTALL_PROCESS
 # overrides the executable name (tests only).
+# Deliberately no "set -e" and no -h/--help handling, unlike the other scripts:
+# the installer runs this as root with a minimal environment and passes
+# positional arguments (package path, destination, volume, root) that must be
+# ignored. pgrep/pkill may race with a process that exits on its own, so a
+# non-zero status from either is expected and handled by the polling below.
 name="${NACHTLICHT_PREINSTALL_PROCESS:-NachtlichtExtended}"
 
 pids=$(pgrep -x "$name" | tr '\n' ' ')

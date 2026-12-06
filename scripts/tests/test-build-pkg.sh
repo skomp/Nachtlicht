@@ -23,6 +23,10 @@ rc=0
 bash scripts/build-pkg.sh "build/Nachtlicht Extended.app" 1.0 --out "$out" >/dev/null 2>&1 || rc=$?
 assert_eq "2" "$rc" "invalid version"
 
+rc=0
+bash scripts/build-pkg.sh "build/Nachtlicht Extended.app" 0.0.1 --sign "" --out "$out" >/dev/null 2>&1 || rc=$?
+assert_eq "2" "$rc" "empty --sign is a usage error"
+
 x="$out/expanded"
 pkgutil --expand "$pkg" "$x"
 dist="$x/Distribution"
@@ -44,4 +48,5 @@ if grep -q '<relocate>' "$info"; then fail "<relocate> lists bundles"; fi
 files=$(pkgutil --payload-files "$pkg")
 printf '%s\n' "$files" | grep -qxF './Nachtlicht Extended.app/Contents/MacOS/NachtlichtExtended' \
     || fail "payload lacks the executable"
+if [ -e "$comp/Scripts/resources" ] || [ -e "$comp/Scripts/welcome.html" ]; then fail "HTML resources shipped in Scripts"; fi
 echo "PASS"

@@ -35,17 +35,18 @@ if [[ ! -f "$pkg" ]]; then
     exit 2
 fi
 
+submit_rc=0
 result=$(xcrun notarytool submit "$pkg" \
     --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
-    --wait --output-format json) || {
-    echo "error: notarytool submit failed" >&2
+    --wait --output-format json) || submit_rc=$?
+if [[ $submit_rc -ne 0 ]]; then
+    echo "error: notarytool submit exited $submit_rc" >&2
     printf '%s\n' "$result" >&2
-    exit 1
-}
+fi
 status=$(printf '%s' "$result" | plutil -extract status raw -o - - 2>/dev/null || echo "unknown")
 id=$(printf '%s' "$result" | plutil -extract id raw -o - - 2>/dev/null || echo "")
 
-if [[ "$status" != "Accepted" ]]; then
+if [[ $submit_rc -ne 0 || "$status" != "Accepted" ]]; then
     echo "error: notarization status: $status" >&2
     if [[ -n "$id" ]]; then
         xcrun notarytool log "$id" \
@@ -54,7 +55,10 @@ if [[ "$status" != "Accepted" ]]; then
     exit 1
 fi
 
-xcrun stapler staple "$pkg"
+xcrun stapler staple "$pkg" || {
+    echo "error: stapler failed for $pkg" >&2
+    exit 1
+}
 assessment=$(spctl --assess --type install -vv "$pkg" 2>&1) || {
     echo "error: spctl rejected $pkg" >&2
     printf '%s\n' "$assessment" >&2

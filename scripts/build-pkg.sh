@@ -22,7 +22,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$root/build"
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --sign) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; sign="$2"; shift 2 ;;
+        --sign) [[ $# -ge 2 && -n "$2" ]] || { usage >&2; exit 2; }; sign="$2"; shift 2 ;;
         --out) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; out="$2"; shift 2 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -42,19 +42,23 @@ out="$(cd "$out" && pwd)"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nachtlicht-pkg.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-mkdir "$tmp/stage" "$tmp/resources" "$tmp/packages"
+mkdir "$tmp/scripts" "$tmp/stage" "$tmp/resources" "$tmp/packages"
 ditto "$app" "$tmp/stage/$(basename "$app")"
 cp "$root/LICENSE" "$tmp/resources/LICENSE"
 cp "$root/scripts/pkg/resources/"* "$tmp/resources/"
+cp "$root/scripts/pkg/preinstall" "$tmp/scripts/preinstall"
 
 pkgbuild --analyze --root "$tmp/stage" "$tmp/components.plist" >/dev/null
-count=$(/usr/libexec/PlistBuddy -c 'Print' "$tmp/components.plist" | grep -c 'BundleIsRelocatable' || true)
-for ((i = 0; i < count; i++)); do
-    /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$tmp/components.plist"
+i=0
+while /usr/libexec/PlistBuddy -c "Print :$i" "$tmp/components.plist" >/dev/null 2>&1; do
+    # pkgbuild --analyze omits the key for this app, so Set alone would fail.
+    /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$tmp/components.plist" 2>/dev/null ||
+        /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "$tmp/components.plist"
+    i=$((i + 1))
 done
 
 pkgbuild --root "$tmp/stage" --component-plist "$tmp/components.plist" \
-    --install-location /Applications --scripts "$root/scripts/pkg" \
+    --install-location /Applications --scripts "$tmp/scripts" \
     --identifier io.github.skomp.nachtlicht.extended.pkg --version "$version" \
     "$tmp/packages/component.pkg" >/dev/null
 
