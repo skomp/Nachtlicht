@@ -275,6 +275,10 @@ public final class AppModel {
         case .setFlickerEnabled, .setFlickerLevel, .backlightRestoreLevel, .backlightCompensationChanged:
             // The backlight controller fades and compensates; the gamma is re-applied without cutting a jump.
             applyAndSchedule(now: now, mode: .followAnimation)
+        case .startPreview, .endPreview:
+            // Entering, switching or leaving a preview is a jump; a repeated start for the same profile
+            // changes no gains beyond the edit `.setProfile` already applied.
+            applyAndSchedule(now: now, mode: state.preview != before.preview ? .animated : .followAnimation)
         case .selectDisplay, .setShortcut:
             // No gains change (Ruling M3-10 for selectDisplay): re-apply without cutting a running jump short.
             applyAndSchedule(now: now, mode: .followAnimation)

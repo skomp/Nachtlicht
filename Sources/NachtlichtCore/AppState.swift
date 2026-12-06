@@ -54,6 +54,10 @@ public enum AppEvent: Sendable {
     case backlightRestoreLevel(Double?)
     /// Runtime only: nil when not pinned.
     case backlightCompensationChanged(BacklightCompensation?)
+    /// Runtime only: shows the profile's look on every display that is not excluded, over the schedule,
+    /// a disable and an exception app. Never saved.
+    case startPreview(ProfileKind)
+    case endPreview
 }
 
 public enum AppStatus: Equatable, Sendable {
@@ -75,11 +79,15 @@ public struct AppState: Equatable, Sendable {
     public var ambientFactor: Double
     /// Runtime only: the pinned built-in display's gamma make-up.
     public var backlightCompensation: BacklightCompensation?
+    /// Runtime only: the profile the Schedule settings preview on screen. Only `effectiveGains(for:)`
+    /// reads it; the status, the popover and the backlight pin keep following the real state.
+    public var preview: ProfileKind?
 
     public init(
         config: NachtlichtConfig, frontmostBundleID: String? = nil, selectedDisplay: DisplayKey? = nil,
-        ambientFactor: Double = 1, backlightCompensation: BacklightCompensation? = nil
+        ambientFactor: Double = 1, backlightCompensation: BacklightCompensation? = nil, preview: ProfileKind? = nil
     ) {
+        self.preview = preview
         self.config = config
         self.frontmostBundleID = frontmostBundleID
         self.selectedDisplay = selectedDisplay
@@ -144,6 +152,11 @@ public struct AppState: Equatable, Sendable {
         case .emergencyReset:
             config.disabledUntil = nil
             config.disabledIndefinitely = true
+            preview = nil
+        case .startPreview(let kind):
+            preview = kind
+        case .endPreview:
+            preview = nil
         case .evaluate:
             break
         case .frontmostAppChanged(let id):
@@ -287,8 +300,9 @@ public struct AppState: Equatable, Sendable {
     /// When the adjustment is nil (disabled, exception, excluded) but a compensation below 1 is still set
     /// for this display (the backlight is fading back from the pin), the result is neutral colour at
     /// brightness `c`, so the perceived brightness does not overshoot during the fade.
+    /// A preview replaces the adjustment on every display that is not excluded.
     public func effectiveGains(for key: DisplayKey, at date: Date, calendar: Calendar) -> ChannelGains {
-        guard var a = effectiveAdjustment(for: key, at: date, calendar: calendar) else {
+        guard var a = previewAdjustment(for: key) ?? effectiveAdjustment(for: key, at: date, calendar: calendar) else {
             if let c = backlightCompensation, c.display == key, c.factor < 1 {
                 var neutral = DisplayAdjustment.neutral
                 neutral.brightness = c.factor
@@ -299,6 +313,11 @@ public struct AppState: Equatable, Sendable {
         if config.ambient.enabled { a.brightness *= ambientFactor }
         if let c = backlightCompensation, c.display == key { a.brightness *= c.factor }
         return gains(for: a, floor: config.safetyFloor)
+    }
+
+    private func previewAdjustment(for key: DisplayKey) -> DisplayAdjustment? {
+        guard let preview, config.displays[key]?.excluded != true else { return nil }
+        return config.schedule[preview].adjustment
     }
 
     /// Identity when disabled; the safety floor is applied here, not baked into stored values.
