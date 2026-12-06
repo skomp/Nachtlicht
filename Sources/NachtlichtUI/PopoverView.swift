@@ -79,7 +79,7 @@ struct PopoverView: View {
                 ) { Text("Color temperature") }
                     .labelsHidden()
                     .accessibilityLabel("Color temperature")
-                    .accessibilityValue("\(Int(manual.kelvin.rounded())) Kelvin, nominal")
+                    .accessibilityValue("\(spokenKelvin(manual.kelvin)), nominal")
             }
 
             VStack(alignment: .leading) {
@@ -93,10 +93,7 @@ struct PopoverView: View {
                 ) { Text("Brightness") }
                     .labelsHidden()
                     .accessibilityLabel("Brightness")
-                    .accessibilityValue(
-                        clamped
-                            ? "\(percent(manual.brightness)), floor-limited \(percent(effectiveBrightness))"
-                            : percent(manual.brightness))
+                    .accessibilityValue(spokenBrightness(manual.brightness, effective: effectiveBrightness))
             }
 
             VStack(alignment: .leading) {
@@ -107,7 +104,7 @@ struct PopoverView: View {
                 ) { Text("Deep red") }
                     .labelsHidden()
                     .accessibilityLabel("Deep red")
-                    .accessibilityValue(percent(manual.deepRed))
+                    .accessibilityValue(spokenPercent(manual.deepRed))
             }
 
             if model.hotKeyAttempted && !model.hotKeyRegistered {

@@ -95,7 +95,7 @@ struct GeneralSettingsView: View {
                     ) { Text("Safety floor") }
                         .labelsHidden()
                         .accessibilityLabel("Safety floor")
-                        .accessibilityValue("\(floorPercent) percent")
+                        .accessibilityValue(spokenPercent(model.state.config.safetyFloor))
                     Text("The screen is never dimmed below this effective luminance.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

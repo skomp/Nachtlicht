@@ -18,7 +18,7 @@ struct ShortcutsSettingsView: View {
                     row(action)
                 }
             } footer: {
-                Text("Click a shortcut, then press the new keys. Esc cancels.")
+                Text("Click a shortcut (or focus it and press Space), then press the new keys. Esc cancels.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

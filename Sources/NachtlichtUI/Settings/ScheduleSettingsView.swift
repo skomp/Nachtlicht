@@ -118,7 +118,7 @@ struct ScheduleSettingsView: View {
                     in: -180...180, step: 5
                 )
                 .accessibilityLabel("\(kind.title) offset")
-                .accessibilityValue("\(offset) minutes")
+                .accessibilityValue(spokenMinutes(offset))
             } else if case .clock(let time) = settings.start {
                 DatePicker(
                     "Time",
@@ -150,11 +150,12 @@ struct ScheduleSettingsView: View {
                 in: 0...240, step: 5
             )
             .accessibilityLabel("\(kind.title) transition")
-            .accessibilityValue("\(settings.transitionMinutes) minutes")
+            .accessibilityValue(spokenMinutes(settings.transitionMinutes))
 
             slider(
                 "Temperature: \(Int(settings.adjustment.kelvin.rounded())) K", label: "\(kind.title) temperature",
-                value: settings.adjustment.kelvin, range: 500...6500
+                value: settings.adjustment.kelvin, range: 500...6500,
+                spoken: spokenKelvin(settings.adjustment.kelvin)
             ) { v in
                 var new = settings
                 new.adjustment.kelvin = v
@@ -162,7 +163,8 @@ struct ScheduleSettingsView: View {
             }
             slider(
                 "Brightness: \(percent(settings.adjustment.brightness))", label: "\(kind.title) brightness",
-                value: settings.adjustment.brightness, range: 0...1
+                value: settings.adjustment.brightness, range: 0...1,
+                spoken: spokenPercent(settings.adjustment.brightness)
             ) { v in
                 var new = settings
                 new.adjustment.brightness = v
@@ -170,7 +172,8 @@ struct ScheduleSettingsView: View {
             }
             slider(
                 "Deep red: \(percent(settings.adjustment.deepRed))", label: "\(kind.title) deep red",
-                value: settings.adjustment.deepRed, range: 0...1
+                value: settings.adjustment.deepRed, range: 0...1,
+                spoken: spokenPercent(settings.adjustment.deepRed)
             ) { v in
                 var new = settings
                 new.adjustment.deepRed = v
@@ -180,7 +183,7 @@ struct ScheduleSettingsView: View {
     }
 
     private func slider(
-        _ title: String, label: String, value: Double, range: ClosedRange<Double>,
+        _ title: String, label: String, value: Double, range: ClosedRange<Double>, spoken: String,
         set: @escaping @MainActor (Double) -> Void
     ) -> some View {
         VStack(alignment: .leading) {
@@ -188,7 +191,7 @@ struct ScheduleSettingsView: View {
             Slider(value: Binding(get: { value }, set: set), in: range) { Text(label) }
                 .labelsHidden()
                 .accessibilityLabel(label)
-                .accessibilityValue(title)
+                .accessibilityValue(spoken)
         }
     }
 

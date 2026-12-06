@@ -53,7 +53,7 @@ struct LightSettingsView: View {
                         ) { Text("Dark room") }
                             .labelsHidden()
                             .accessibilityLabel("Dark room")
-                            .accessibilityValue("\(Int((ambient.darkFactor * 100).rounded())) percent")
+                            .accessibilityValue(spokenPercent(ambient.darkFactor))
                     }
 
                     VStack(alignment: .leading) {
@@ -66,7 +66,7 @@ struct LightSettingsView: View {
                         ) { Text("Bright room") }
                             .labelsHidden()
                             .accessibilityLabel("Bright room")
-                            .accessibilityValue("\(Int((ambient.brightFactor * 100).rounded())) percent")
+                            .accessibilityValue(spokenPercent(ambient.brightFactor))
                     }
 
                     VStack(alignment: .leading) {
@@ -79,13 +79,13 @@ struct LightSettingsView: View {
                         ) { Text("Sensitivity") }
                             .labelsHidden()
                             .accessibilityLabel("Sensitivity")
-                            .accessibilityValue("Full brightness at \(Int(ambient.brightLux.rounded())) lux")
+                            .accessibilityValue("Full brightness at \(spokenLux(ambient.brightLux))")
                     }
 
                     if ambient.enabled {
                         Text(lightReadout(lux: model.lastLux, factor: model.state.ambientFactor))
                             .monospacedDigit()
-                            .accessibilityLabel(lightReadout(lux: model.lastLux, factor: model.state.ambientFactor))
+                            .accessibilityLabel(spokenLightReadout(lux: model.lastLux, factor: model.state.ambientFactor))
                     }
 
                     Text(
@@ -115,7 +115,7 @@ struct LightSettingsView: View {
                         ) { Text("Backlight level") }
                             .labelsHidden()
                             .accessibilityLabel("Backlight level")
-                            .accessibilityValue("\(Int((flicker.backlightLevel * 100).rounded())) percent")
+                            .accessibilityValue(spokenPercent(flicker.backlightLevel))
                     }
 
                     Text(
