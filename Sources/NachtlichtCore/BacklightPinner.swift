@@ -5,6 +5,10 @@ public enum PinAction: Equatable, Sendable { case none, set(Double), adopt(Doubl
 /// Decides, from observed backlight levels, whether to re-pin the level
 /// (undo auto-brightness drift) or adopt it (the user pressed a brightness key).
 /// The decision uses the largest single step in the settle window, not the total.
+/// Each step is measured from the previous observed level (from `target` only when there is
+/// none since the last `retarget`), so the caller must feed every observation (each
+/// notification), not a coalesced last level. After `.set` the drifted level stays the
+/// previous observation, so seeing it again re-pins instead of adopting it.
 public struct BacklightPinner: Sendable {
     public static let tolerance = 0.002, keyThreshold = 0.05
     public static let settleTime: TimeInterval = 0.5
@@ -17,23 +21,27 @@ public struct BacklightPinner: Sendable {
         var maxStep: Double
     }
     private var window: Window?
+    private var lastLevel: Double?
 
     public init(target: Double) { self.target = target }
 
-    /// Call after a set made by the app itself.
+    /// Call after a set made by the app itself (for example a fade). Not needed after `.set`.
     public mutating func retarget(_ level: Double) {
         target = level
         window = nil
+        lastLevel = nil
     }
 
     public mutating func observe(level: Double?, at date: Date) -> PinAction {
         guard let level, level.isFinite else { return .none }
+        let previous = lastLevel ?? target
+        lastLevel = level
         if abs(level - target) <= Self.tolerance {
             window = nil
             return .none
         }
         guard var w = window else {
-            window = Window(anchor: level, lastMove: date, maxStep: abs(level - target))
+            window = Window(anchor: level, lastMove: date, maxStep: abs(level - previous))
             return .none
         }
         let step = abs(level - w.anchor)

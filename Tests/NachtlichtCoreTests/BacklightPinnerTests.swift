@@ -40,7 +40,7 @@ import Foundation
         #expect(p.target == 0.725)
     }
 
-    private func slowDrift(to end: Double) -> (BacklightPinner, TimeInterval, [PinAction]) {
+    private func slowDrift(to end: Double) -> (BacklightPinner, TimeInterval, Double, [PinAction]) {
         var p = BacklightPinner(target: 0.375)
         var level = 0.375
         var time = 0.0
@@ -51,20 +51,30 @@ import Foundation
             actions.append(p.observe(level: level, at: at(time)))
         }
         actions.append(p.observe(level: level, at: at(time + 0.6)))
-        return (p, time, actions)
+        return (p, time + 0.6, level, actions)
     }
 
     @Test func largeSlowDriftIsRepinnedNotAdopted() {
-        let (p, _, actions) = slowDrift(to: 0.331)
+        let (p, _, _, actions) = slowDrift(to: 0.331)
         #expect(actions.dropLast().allSatisfy { $0 == .none })
         #expect(actions.last == .set(0.375))
         #expect(p.target == 0.375)
     }
 
     @Test func slowDriftBeyondKeyThresholdIsRepinned() {
-        let (p, _, actions) = slowDrift(to: 0.301)
+        let (p, _, _, actions) = slowDrift(to: 0.301)
         #expect(actions.dropLast().allSatisfy { $0 == .none })
         #expect(actions.last == .set(0.375))
+        #expect(p.target == 0.375)
+    }
+
+    @Test func overriddenSetIsRepinnedAgainNotAdopted() {
+        var (p, time, level, actions) = slowDrift(to: 0.301)
+        #expect(actions.last == .set(0.375))
+        // The set was overridden: the drifted level is observed again.
+        #expect(p.observe(level: level, at: at(time + 0.1)) == .none)
+        #expect(p.observe(level: level, at: at(time + 0.3)) == .none)
+        #expect(p.observe(level: level, at: at(time + 0.7)) == .set(0.375))
         #expect(p.target == 0.375)
     }
 
