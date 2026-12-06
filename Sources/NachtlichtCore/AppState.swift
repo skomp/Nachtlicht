@@ -284,8 +284,18 @@ public struct AppState: Equatable, Sendable {
     /// Identity when neutral; otherwise the gains with the safety floor applied. The ambient factor
     /// (every display) and the backlight compensation (its display) scale the brightness first, so the
     /// floor still holds. The sliders keep showing the user's own values.
+    /// When the adjustment is nil (disabled, exception, excluded) but a compensation below 1 is still set
+    /// for this display (the backlight is fading back from the pin), the result is neutral colour at
+    /// brightness `c`, so the perceived brightness does not overshoot during the fade.
     public func effectiveGains(for key: DisplayKey, at date: Date, calendar: Calendar) -> ChannelGains {
-        guard var a = effectiveAdjustment(for: key, at: date, calendar: calendar) else { return .identity }
+        guard var a = effectiveAdjustment(for: key, at: date, calendar: calendar) else {
+            if let c = backlightCompensation, c.display == key, c.factor < 1 {
+                var neutral = DisplayAdjustment.neutral
+                neutral.brightness = c.factor
+                return gains(for: neutral, floor: config.safetyFloor)
+            }
+            return .identity
+        }
         if config.ambient.enabled { a.brightness *= ambientFactor }
         if let c = backlightCompensation, c.display == key { a.brightness *= c.factor }
         return gains(for: a, floor: config.safetyFloor)

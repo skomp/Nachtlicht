@@ -10,6 +10,12 @@ struct LightSettingsTests {
         #expect(lightReadout(lux: 8.6, factor: 0.554) == "Now: 9 lux → 55 %")
     }
 
+    @Test func readoutClampsHugeLux() {
+        #expect(lightReadout(lux: 1e30, factor: 0.617) == "Now: 100000 lux → 62 %")
+        #expect(lightReadout(lux: -4.3, factor: 0.617) == "Now: 0 lux → 62 %")
+        #expect(lightReadout(lux: .nan, factor: 0.617) == "Now: — → 62 %")
+    }
+
     @Test func tabHiddenWithoutProviders() {
         #expect(!lightTabVisible(hasAmbient: false, hasBacklight: false))
         #expect(lightTabVisible(hasAmbient: true, hasBacklight: false))

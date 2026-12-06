@@ -328,6 +328,9 @@ public final class AppModel {
     public func handle(_ event: SystemEvent) {
         switch event {
         case .sleep:
+            // A re-apply still pending from an earlier wake must not run (and resume the pin) while asleep.
+            wakeReapply?.cancel()
+            wakeReapply = nil
             pauseBacklightForSleep()  // nothing else: the gains stay as they are
             return
         case .displaysChanged:

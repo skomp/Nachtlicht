@@ -45,6 +45,19 @@ import Foundation
         #expect(FlickerSettings.levelRange == 0.1...1)
     }
 
+    @Test func isSettlingTracksTheWindow() {
+        var p = BacklightPinner(target: 0.85)
+        #expect(!p.isSettling)
+        _ = p.observe(level: 0.853, at: at(0))
+        #expect(p.isSettling)
+        #expect(p.observe(level: 0.853, at: at(0.55)) == .set(0.85))
+        #expect(!p.isSettling)
+        _ = p.observe(level: 0.7875, at: at(1))
+        #expect(p.isSettling)
+        _ = p.observe(level: 0.85, at: at(1.2))  // back on target closes it
+        #expect(!p.isSettling)
+    }
+
     @Test func secondKeyPressDuringSettleRestartsWindow() {
         var p = BacklightPinner(target: 0.85)
         #expect(p.observe(level: 0.7875, at: at(0)) == .none)

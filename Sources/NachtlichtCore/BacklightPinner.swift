@@ -25,6 +25,9 @@ public struct BacklightPinner: Sendable {
 
     public init(target: Double) { self.target = target }
 
+    /// True while a settle window is open: a later observation is needed to decide.
+    public var isSettling: Bool { window != nil }
+
     /// Call after a set made by the app itself (for example a fade). Not needed after `.set`.
     public mutating func retarget(_ level: Double) {
         target = level

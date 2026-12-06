@@ -308,7 +308,7 @@ extension AppModel {
 
     private func startWatchingBacklight() {
         guard let backlight, !backlightAsleep else { return }  // resumed after wake
-        if backlight.startObservingChanges({ [weak self] in self?.backlightNotified() }) {
+        if backlight.startObservingChanges({ [weak self] value in self?.backlightNotified(value) }) {
             observingBacklight = true
         } else {
             // No change notification: poll, only while pinned.
@@ -332,26 +332,31 @@ extension AppModel {
         backlightPollTimer = nil
     }
 
-    /// Ruling R1: per notification (up to ~60/s) only a tick and the re-armed one-shot settle check.
-    /// The settle check ticks without re-arming, so a stable backlight runs no timer.
-    private func backlightNotified() {
-        backlightTick(now: clock())
-        guard case .pinned = pinPhase else { return }
+    /// Ruling R1: per notification (up to ~60/s) only a tick. Ruling R8: the notification's own level
+    /// (for a key press, the key's target) is fed to the pinner; a read can be mid-glide.
+    private func backlightNotified(_ value: Double?) {
+        backlightTick(now: clock(), notified: value)
+    }
+
+    /// Feeds the pinner the notified level, else a fresh read: re-pins drift, adopts a key press.
+    /// Then a one-shot settle check is armed while the pinner's window is open (re-armed by every
+    /// observation, also the check itself), and none when it is closed, so a calm backlight runs no timer.
+    func backlightTick(now: Date, notified: Double? = nil) {
+        guard case .pinned = pinPhase, !backlightAsleep, let backlight else { return }
+        let level = notified ?? backlight.level()
+        switch pinner.observe(level: level, at: now) {
+        case .none: break
+        case .set(let target): backlight.setLevel(target)
+        case .adopt(let adopted): adoptBacklightLevel(adopted)
+        }
         settleTimer?.cancel()
+        settleTimer = nil
+        // An unreadable level leaves the window as it was; re-arming then would poll while unreadable.
+        guard case .pinned = pinPhase, !backlightAsleep, level != nil, pinner.isSettling else { return }
         settleTimer = scheduler.schedule(after: Self.settleCheckDelay, repeating: nil) { [weak self] in
             guard let self else { return }
             self.settleTimer = nil
             self.backlightTick(now: self.clock())
-        }
-    }
-
-    /// Reads the level and feeds it to the pinner: re-pins drift, adopts a key press.
-    func backlightTick(now: Date) {
-        guard case .pinned = pinPhase, !backlightAsleep, let backlight else { return }
-        switch pinner.observe(level: backlight.level(), at: now) {
-        case .none: break
-        case .set(let level): backlight.setLevel(level)
-        case .adopt(let level): adoptBacklightLevel(level)
         }
     }
 

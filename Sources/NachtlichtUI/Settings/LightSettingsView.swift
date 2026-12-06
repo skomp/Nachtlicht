@@ -5,9 +5,10 @@ import SwiftUI
 /// The tab is shown only when the build has at least one provider.
 func lightTabVisible(hasAmbient: Bool, hasBacklight: Bool) -> Bool { hasAmbient || hasBacklight }
 
-/// "Now: 9 lux → 62 %"; the lux is a dash when there is no reading yet.
+/// "Now: 9 lux → 62 %"; the lux is a dash when there is no (finite) reading. Lux is clamped to
+/// 0...100 000 so a huge sensor value cannot trap the Int conversion.
 func lightReadout(lux: Double?, factor: Double) -> String {
-    let luxText = lux.map { "\(Int($0.rounded())) lux" } ?? "—"
+    let luxText = lux.flatMap { $0.isFinite ? $0 : nil }.map { "\(Int(min(max($0, 0), 100_000).rounded())) lux" } ?? "—"
     return "Now: \(luxText) → \(Int((factor * 100).rounded())) %"
 }
 

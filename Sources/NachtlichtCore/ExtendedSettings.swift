@@ -112,7 +112,9 @@ public struct BacklightCompensation: Equatable, Sendable {
     /// 0...1, nil when unreadable.
     func level() -> Double?
     @discardableResult func setLevel(_ value: Double) -> Bool
-    /// Calls `handler` when the level changes. Returns false if the platform offers no change notification; the caller then polls.
-    func startObservingChanges(_ handler: @escaping @MainActor () -> Void) -> Bool
+    /// Calls `handler` when the level changes, with the level the notification carries (for a key press,
+    /// the key's target), or nil when it carries none. Returns false if the platform offers no change
+    /// notification; the caller then polls.
+    func startObservingChanges(_ handler: @escaping @MainActor (Double?) -> Void) -> Bool
     func stopObservingChanges()
 }

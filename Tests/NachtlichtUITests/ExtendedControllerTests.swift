@@ -27,7 +27,7 @@ final class FakeBacklight: BacklightControl {
     var setSucceeds = true
     /// Like the real provider with the built-in display offline: unreadable, and sets fail.
     var offline = false
-    private(set) var handler: (@MainActor () -> Void)?
+    private(set) var handler: (@MainActor (Double?) -> Void)?
     private(set) var startCalls = 0
     private(set) var stopCalls = 0
     var observing: Bool { handler != nil }
@@ -43,11 +43,11 @@ final class FakeBacklight: BacklightControl {
         sets.append(value)
         guard setSucceeds, !offline else { return false }
         current = value
-        handler?()
+        handler?(value)
         return true
     }
 
-    func startObservingChanges(_ handler: @escaping @MainActor () -> Void) -> Bool {
+    func startObservingChanges(_ handler: @escaping @MainActor (Double?) -> Void) -> Bool {
         startCalls += 1
         guard notifies else { return false }
         self.handler = handler
@@ -59,10 +59,17 @@ final class FakeBacklight: BacklightControl {
         handler = nil
     }
 
-    /// A change made outside the app (a key press or auto-brightness), with its notification.
+    /// A change made outside the app (a key press or auto-brightness), with its notification, which
+    /// carries the new level like the real one.
     func simulate(_ level: Double) {
         current = level
-        handler?()
+        handler?(level)
+    }
+
+    /// A notification whose payload differs from what `level()` reads now (mid-glide), or has none.
+    func notify(payload: Double?, levelNow: Double?) {
+        current = levelNow
+        handler?(payload)
     }
 }
 
@@ -665,7 +672,108 @@ struct ExtendedControllerTests {
         #expect(r.store.load().config.flicker.backlightLevel == 0.85)
     }
 
+    // MARK: Notification payload (final review I3, ruling R8)
+
+    @Test func keyAdoptedFromPayloadWhileLevelReadIsMidGlide() throws {
+        let r = try pinnedRig()
+        let b = r.backlight!
+        let before = b.sets.count
+        b.notify(payload: 0.7875, levelNow: 0.83)  // one key step down; the glide has just begun
+        r.clock.value = r.clock.value.addingTimeInterval(0.4)
+        b.current = 0.7875  // glide over, no further notification
+        r.scheduler.advance(by: 1)
+        #expect(b.sets.count == before)  // not fought
+        #expect(r.model.state.config.flicker.backlightLevel == 0.7875)
+        #expect(abs((r.model.state.config.flicker.restoreLevel ?? 0) - 0.577 * 0.7875 / 0.85) < 1e-9)
+        r.scheduler.advance(by: 5)
+        #expect(r.model.state.config.flicker.backlightLevel == 0.7875)
+        #expect(b.sets.count == before)
+        #expect(r.scheduler.active.isEmpty)
+    }
+
+    @Test func windowOpenedAtSettleCheckResolvesWithoutNotification() throws {
+        let r = try pinnedRig()
+        let b = r.backlight!
+        let before = b.sets.count
+        b.notify(payload: nil, levelNow: 0.853)  // no payload: falls back to level()
+        b.current = 0.857  // still drifting when the settle check reads it, then calm
+        r.scheduler.advance(by: BacklightPinner.settleTime + 0.06)
+        #expect(b.sets.count == before)
+        #expect(r.scheduler.active.count == 1)  // re-armed: the window is still open
+        r.scheduler.advance(by: BacklightPinner.settleTime + 0.06)
+        #expect(Array(b.sets.dropFirst(before)) == [0.85])
+        r.scheduler.advance(by: 5)
+        #expect(Array(b.sets.dropFirst(before)) == [0.85])
+        #expect(r.scheduler.active.isEmpty)  // no timer once calm
+    }
+
+    @Test func driftStreamStillRepins() throws {
+        let r = try pinnedRig()
+        let b = r.backlight!
+        let before = b.sets.count
+        var level = 0.85
+        for _ in 0..<120 {  // ~2 s of auto-brightness at 60/s, steps of 0.00005 up to ~0.006
+            level += 0.00005
+            b.simulate(level)
+            r.scheduler.advance(by: 1.0 / 60)
+        }
+        r.scheduler.advance(by: 1)
+        // Slow drift (0.002 per ~0.67 s) counts as settled and is re-pinned, during and after the stream;
+        // it is never adopted.
+        let repins = Array(b.sets.dropFirst(before))
+        #expect(!repins.isEmpty)
+        #expect(repins.allSatisfy { $0 == 0.85 })
+        #expect(b.current == 0.85)
+        #expect(r.model.state.config.flicker.backlightLevel == 0.85)
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+    }
+
+    // MARK: Gamma during the fade-out (final review I2)
+
+    /// Perceived light on the built-in display: backlight × gamma luminance, per fade step.
+    private func expectPerceivedStaysAtUserLevel(_ r: Rig, before: Int) {
+        var steps = 0
+        for _ in 0..<40 {
+            r.scheduler.advance(by: 1.0 / 30)
+            guard r.backlight!.sets.count > before + steps, let level = r.backlight!.sets.last,
+                let g = r.out.plans.last?["A"]
+            else { continue }
+            steps = r.backlight!.sets.count - before
+            #expect(abs(level * luminance(g) - 0.577) < 1e-6)
+        }
+        #expect(steps > 10)
+        #expect(r.out.plans.last?["A"] == .identity)
+    }
+
+    @Test func disableFadeKeepsPerceivedBrightness() throws {
+        let r = try pinnedRig()
+        let before = r.backlight!.sets.count
+        r.model.send(.disable(.indefinitely))
+        expectPerceivedStaysAtUserLevel(r, before: before)
+    }
+
+    @Test func exceptionFadeKeepsPerceivedBrightness() throws {
+        let r = try pinnedRig { $0.exceptions = [Self.photoshop] }
+        let before = r.backlight!.sets.count
+        r.model.send(.frontmostAppChanged(Self.photoshop.bundleID))
+        expectPerceivedStaysAtUserLevel(r, before: before)
+    }
+
     // MARK: Sleep
+
+    @Test func resleepBeforeResumeCancelsTheResume() throws {
+        let r = try pinnedRig()
+        let b = r.backlight!
+        let before = b.sets.count
+        r.model.handle(.sleep)
+        r.model.handle(.wake)
+        #expect(r.model.wakeReapplyPending)
+        r.model.handle(.sleep)
+        #expect(!r.model.wakeReapplyPending)
+        #expect(b.sets.count == before)
+        #expect(!b.observing)
+    }
+
 
     @Test func sleepPausesWatchingAndWakeRepins() throws {
         let r = try pinnedRig(notifies: true)

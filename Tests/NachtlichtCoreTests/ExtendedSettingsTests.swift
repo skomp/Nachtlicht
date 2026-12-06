@@ -124,6 +124,30 @@ private func adj(_ b: Double, kelvin: Double = 2810) -> DisplayAdjustment {
         #expect(s.effectiveGains(for: "B", at: t0, calendar: cal) == gains(for: adj(0.81 * 0.62), floor: 0.03))
     }
 
+    /// Final review I2: when the adjustment becomes nil (disable, exception, exclusion) while the
+    /// backlight still fades back, the compensation keeps the perceived brightness: neutral colour at
+    /// brightness c. The ambient factor does not apply to a neutral result.
+    @Test func compensationAppliesWhileAdjustmentIsNil() {
+        var s = manual()
+        s.config.ambient.enabled = true
+        s.ambientFactor = 0.62
+        send(&s, .backlightCompensationChanged(BacklightCompensation(display: "A", factor: 0.679)))
+        send(&s, .disable(.indefinitely))
+        let neutralAt = { (b: Double) in
+            gains(for: DisplayAdjustment(kelvin: 6500, deepRed: 0, brightness: b), floor: 0.03)
+        }
+        #expect(s.effectiveGains(for: "A", at: t0, calendar: cal) == neutralAt(0.679))
+        #expect(abs(luminance(s.effectiveGains(for: "A", at: t0, calendar: cal)) - 0.679) < 1e-9)
+        #expect(s.effectiveGains(for: "B", at: t0, calendar: cal) == .identity)
+        send(&s, .backlightCompensationChanged(BacklightCompensation(display: "A", factor: 1)))
+        #expect(s.effectiveGains(for: "A", at: t0, calendar: cal) == .identity)
+        send(&s, .backlightCompensationChanged(nil))
+        #expect(s.effectiveGains(for: "A", at: t0, calendar: cal) == .identity)
+        // The floor still holds.
+        send(&s, .backlightCompensationChanged(BacklightCompensation(display: "A", factor: 0.013)))
+        #expect(luminance(s.effectiveGains(for: "A", at: t0, calendar: cal)) >= 0.03 - 1e-9)
+    }
+
     @Test func compensationCannotBreakFloor() {
         var s = manual(brightness: 0.07)
         send(&s, .backlightCompensationChanged(BacklightCompensation(display: "A", factor: 0.13)))
