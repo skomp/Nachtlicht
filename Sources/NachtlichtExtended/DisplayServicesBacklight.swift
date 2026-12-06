@@ -1,6 +1,22 @@
 import CoreGraphics
 import Foundation
 import NachtlichtCore
+import os
+
+/// Process-lifetime target of the C notification callback; never released.
+///
+/// The callback ignores all its arguments (whether DisplayServices hands back the registered
+/// observer was never measured) and reaches this holder through the global below. `@unchecked
+/// Sendable` is safe: the only mutable state, `handler`, is `@MainActor`-isolated, and the
+/// callback (a background thread) only hops to the main queue before touching it.
+private final class BacklightCallbackHolder: @unchecked Sendable {
+    @MainActor var handler: (@MainActor () -> Void)?
+    @MainActor func fire() { handler?() }
+}
+
+private let backlightCallbackHolder = BacklightCallbackHolder()
+
+private let backlightLog = Logger(subsystem: "local.nachtlicht.extended", category: "backlight")
 
 /// Built-in display backlight through the private DisplayServices framework.
 ///
@@ -17,25 +33,17 @@ public final class DisplayServicesBacklight: BacklightControl {
     // The unregister signature is inferred (same display and observer as register), not probed.
     private typealias UnregisterFn = @convention(c) (CGDirectDisplayID, UnsafeMutableRawPointer?) -> Int32
 
-    /// Carries the handler from the C callback to the main actor.
-    ///
-    /// `@unchecked Sendable` is safe: the only mutable state, `handler`, is `@MainActor`-isolated,
-    /// and the callback (a background thread) only holds a reference and hops to the main queue
-    /// before touching it.
-    private final class Relay: @unchecked Sendable {
-        @MainActor var handler: (@MainActor () -> Void)?
-        @MainActor func fire() { handler?() }
-    }
-
     private let getBrightness: GetFn
     private let setBrightness: SetFn
     private let register: RegisterFn?
     private let unregister: UnregisterFn?
 
-    private var relay: Relay?
-    /// Display and observer used at registration; unregistering needs the same pair.
+    /// True while a registration is live, including after a failed unregister.
+    private var isRegistered = false
+    /// Display used at registration; unregistering needs the same one.
     private var registeredDisplay: CGDirectDisplayID = 0
-    private var registeredObserver: UnsafeMutableRawPointer?
+    /// Identity token only, passed to register and unregister. Never dereferenced or released.
+    private static let observerToken = UnsafeMutableRawPointer(Unmanaged.passUnretained(backlightCallbackHolder).toOpaque())
 
     public init?() {
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW),
@@ -80,41 +88,38 @@ public final class DisplayServicesBacklight: BacklightControl {
     }
 
     public func startObservingChanges(_ handler: @escaping @MainActor () -> Void) -> Bool {
-        if let relay {
-            // Already registered: only replace the handler.
-            relay.handler = handler
-            return true
-        }
-        guard let register, unregister != nil, let display = Self.builtInDisplay() else { return false }
-        let relay = Relay()
-        relay.handler = handler
-        // Retained for the registration; released in stopObservingChanges once unregistered.
-        let observer = Unmanaged.passRetained(relay).toOpaque()
-        // Runs on a background thread, up to ~60 times a second under auto-brightness.
-        let callback: CFNotificationCallback = { _, observer, _, _, _ in
-            guard let observer else { return }
-            let relay = Unmanaged<Relay>.fromOpaque(observer).takeUnretainedValue()
-            DispatchQueue.main.async { MainActor.assumeIsolated { relay.fire() } }
-        }
-        guard register(display, observer, callback) == 0 else {
-            Unmanaged<Relay>.fromOpaque(observer).release()
+        backlightCallbackHolder.handler = handler
+        // A registration that is still live (for example after a failed unregister) is reused,
+        // so registrations never stack.
+        if isRegistered { return true }
+        guard let register, unregister != nil, let display = Self.builtInDisplay() else {
+            backlightCallbackHolder.handler = nil
             return false
         }
-        self.relay = relay
+        // Runs on a background thread, up to ~60 times a second under auto-brightness.
+        // Ignores every argument; only hops to the main actor.
+        let callback: CFNotificationCallback = { _, _, _, _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { backlightCallbackHolder.fire() } }
+        }
+        guard register(display, Self.observerToken, callback) == 0 else {
+            backlightCallbackHolder.handler = nil
+            return false
+        }
+        isRegistered = true
         registeredDisplay = display
-        registeredObserver = observer
         return true
     }
 
     public func stopObservingChanges() {
-        guard let relay, let observer = registeredObserver else { return }
-        relay.handler = nil
-        self.relay = nil
-        registeredObserver = nil
-        // Release the registration's reference only if unregistering succeeded. If it failed the
-        // callback may still fire, so the relay is deliberately leaked rather than freed under it.
-        if let unregister, unregister(registeredDisplay, observer) == 0 {
-            Unmanaged<Relay>.fromOpaque(observer).release()
+        // Clear the handler first: a callback already in flight then finds nothing to call.
+        backlightCallbackHolder.handler = nil
+        guard isRegistered, let unregister else { return }
+        let rc = unregister(registeredDisplay, Self.observerToken)
+        if rc == 0 {
+            isRegistered = false
+        } else {
+            // Signature is inferred, not probed. The registration is assumed live and reused.
+            backlightLog.debug("DisplayServices unregister returned \(rc)")
         }
     }
 }
