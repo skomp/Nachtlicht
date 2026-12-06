@@ -6,7 +6,7 @@ import NachtlichtPlatform
 import Observation
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "AppModel")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "AppModel")
 
 @MainActor @Observable
 public final class AppModel {

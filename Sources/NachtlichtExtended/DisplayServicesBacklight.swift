@@ -32,7 +32,7 @@ private func notifiedLevel(_ userInfo: CFDictionary?) -> Double? {
 
 private let backlightCallbackHolder = BacklightCallbackHolder()
 
-private let backlightLog = Logger(subsystem: "local.nachtlicht.extended", category: "backlight")
+private let backlightLog = Logger(subsystem: "io.github.skomp.nachtlicht.extended", category: "backlight")
 
 /// Built-in display backlight through the private DisplayServices framework.
 ///

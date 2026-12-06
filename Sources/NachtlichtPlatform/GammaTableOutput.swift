@@ -3,7 +3,7 @@ import Foundation
 import NachtlichtCore
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "GammaTableOutput")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "GammaTableOutput")
 
 @MainActor
 public protocol DisplayOutput: AnyObject, Sendable {

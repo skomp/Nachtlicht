@@ -45,13 +45,13 @@ case "$flavour" in
         product=Nachtlicht
         executable=Nachtlicht
         app_name="Nachtlicht"
-        bundle_id=local.nachtlicht.app
+        bundle_id=io.github.skomp.nachtlicht
         default_sandbox=1 ;;
     extended)
         product=NachtlichtExtendedApp
         executable=NachtlichtExtended
         app_name="Nachtlicht Extended"
-        bundle_id=local.nachtlicht.extended
+        bundle_id=io.github.skomp.nachtlicht.extended
         default_sandbox=0 ;;
     *) echo "Unknown flavour: $flavour (use standard or extended)" >&2; exit 2 ;;
 esac

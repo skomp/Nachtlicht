@@ -2,7 +2,7 @@ import Foundation
 import NachtlichtCore
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "ExtendedControllers")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "ExtendedControllers")
 
 /// A timer the model can cancel. Tests supply fakes and drive time by hand.
 @MainActor
