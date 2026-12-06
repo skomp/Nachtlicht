@@ -22,6 +22,17 @@ struct PopoverView: View {
         let disabled = model.isDisabledNow
         let clamped = effectiveBrightness > manual.brightness + 0.0005
         VStack(alignment: .leading, spacing: 12) {
+            if model.configRecovered {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(
+                        "Your settings could not be read, so Nachtlicht started with defaults. The old file was kept as config.json.corrupt."
+                    )
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Button("Dismiss") { model.dismissRecoveryNotice() }
+                        .accessibilityLabel("Dismiss settings notice")
+                }
+            }
             let status = model.status
             Text(statusLine(for: status, calendar: model.calendar, locale: locale))
                 .font(.headline)

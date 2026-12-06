@@ -56,6 +56,46 @@ private func write(_ text: String, to dir: URL) throws {
         #expect(try Data(contentsOf: dir.appendingPathComponent("config.json")) == Data("{not json".utf8))
     }
 
+    @Test func truncatedFileRecovered() throws {
+        let dir = freshDirectory()
+        try ConfigStore(directory: dir).save(.defaults)
+        let url = dir.appendingPathComponent("config.json")
+        let full = try Data(contentsOf: url)
+        let half = full.prefix(full.count / 2)
+        try Data(half).write(to: url)
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.config == .defaults)
+        #expect(result.recovered)
+        #expect(try Data(contentsOf: url) == Data(half))
+        #expect(try Data(contentsOf: dir.appendingPathComponent("config.json.corrupt")) == Data(half))
+    }
+
+    @Test func wrongTypesRecovered() throws {
+        let dir = freshDirectory()
+        let text = #"{"schemaVersion":3,"manual":{"kelvin":"warm","deepRed":0,"brightness":1}}"#
+        try write(text, to: dir)
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.config == .defaults)
+        #expect(result.recovered)
+        #expect(try Data(contentsOf: dir.appendingPathComponent("config.json")) == Data(text.utf8))
+        #expect(try Data(contentsOf: dir.appendingPathComponent("config.json.corrupt")) == Data(text.utf8))
+    }
+
+    @Test(.enabled(if: getuid() != 0)) func unreadableFileRecovered() throws {
+        let dir = freshDirectory()
+        try write("{}", to: dir)
+        let url = dir.appendingPathComponent("config.json")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.config == .defaults)
+        #expect(result.recovered)
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #expect(mode == 0o000)
+        // An unreadable file cannot be copied (Ruling P4).
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("config.json.corrupt").path))
+    }
+
     @Test func newerSchemaNotOverwritten() throws {
         let dir = freshDirectory()
         let store = ConfigStore(directory: dir)

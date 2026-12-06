@@ -28,6 +28,8 @@ public final class AppModel {
     public private(set) var hotKeyAttempted = false
     /// Actions whose hotkey failed to register in the last attempt. Observable, so Settings refreshes.
     public private(set) var shortcutFailures: Set<ShortcutAction> = []
+    /// True when the config file was unusable at launch and the app started with defaults. Observable.
+    public private(set) var configRecovered = false
     /// True when the emergency reset runs on the default combo instead of the bound one.
     public private(set) var emergencyFellBack = false
     /// The subset of `shortcutFailures` whose combo the emergency reset holds. Observable.
@@ -144,6 +146,7 @@ public final class AppModel {
         self.backlight = backlight
         self.animationDuration = max(animationDuration, 0)
         let loaded = store.load()
+        configRecovered = loaded.recovered
         if loaded.recovered {
             log.error("Config was unusable; started with defaults (original kept as config.json.corrupt)")
         }
@@ -217,6 +220,9 @@ public final class AppModel {
     /// An `.evaluate` this much later than the timer's date is treated as immediate: after sleep the
     /// wall-clock timer can fire before `didWake`, and the gains on screen may be stale.
     static let lateEvaluationTolerance: TimeInterval = 5
+
+    /// Hides the recovery notice.
+    public func dismissRecoveryNotice() { configRecovered = false }
 
     public func send(_ event: AppEvent) {
         let now = clock()
