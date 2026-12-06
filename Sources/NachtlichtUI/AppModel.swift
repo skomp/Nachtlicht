@@ -105,6 +105,9 @@ public final class AppModel {
     @ObservationIgnored var observingBacklight = false
     /// True from a sleep event until the delayed re-apply after wake: the backlight is not watched.
     @ObservationIgnored var backlightAsleep = false
+    /// True from a sleep event until wake or session activation: the ambient sensor is not polled.
+    /// Independent of the backlight provider.
+    @ObservationIgnored var displaysAsleep = false
     /// Set by `prepareForExit`: nothing pins again while the process ends.
     @ObservationIgnored var isExiting = false
 
@@ -332,12 +335,16 @@ public final class AppModel {
             wakeReapply?.cancel()
             wakeReapply = nil
             pauseBacklightForSleep()  // nothing else: the gains stay as they are
+            displaysAsleep = true
+            updateAmbientTimer()
             return
         case .displaysChanged:
             output.reloadDisplays()
             refreshOnlineDisplays()
             rememberDisplays()
-        case .wake, .sessionActive: output.invalidate()
+        case .wake, .sessionActive:
+            output.invalidate()
+            displaysAsleep = false
         case .clockChanged: break
         }
         reevaluateNow()

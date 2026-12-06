@@ -277,6 +277,49 @@ struct ExtendedControllerTests {
         #expect(r.scheduler.activeRepeating.count == 1)
     }
 
+    @Test func ambientPausesWhileAsleep() throws {
+        let r = try rig(lux: [37, 37, 37]) { $0.ambient.enabled = true }
+        #expect(r.scheduler.activeRepeating.count == 1)
+        r.model.handle(.sleep)
+        #expect(r.scheduler.activeRepeating.isEmpty)
+        r.scheduler.advance(by: 10)
+        #expect(r.ambient?.reads == 0)
+        r.model.handle(.wake)
+        #expect(r.scheduler.activeRepeating.count == 1)
+        r.scheduler.advance(by: 1.6)
+        #expect(r.ambient?.reads == 1)
+    }
+
+    @Test func ambientPausesWhileDisabled() throws {
+        let r = try rig(lux: [37]) { $0.ambient.enabled = true }
+        #expect(r.scheduler.activeRepeating.count == 1)
+        r.model.send(.disable(.indefinitely))
+        #expect(r.scheduler.activeRepeating.isEmpty)
+        r.model.send(.enable)
+        #expect(r.scheduler.activeRepeating.count == 1)
+    }
+
+    @Test func ambientResumesWhenTimedDisableExpires() throws {
+        let r = try rig(lux: [37]) { $0.ambient.enabled = true }
+        r.model.send(.disable(.minutes(15)))
+        #expect(r.scheduler.activeRepeating.isEmpty)
+        // The evaluation timer is a real DispatchSource: assert its date, then do what it does at expiry.
+        let expiry = r.clock.value.addingTimeInterval(15 * 60)
+        #expect(r.model.scheduledEvaluation == expiry)
+        r.clock.value = expiry.addingTimeInterval(1)
+        r.model.send(.evaluate)
+        #expect(r.scheduler.activeRepeating.count == 1)
+    }
+
+    @Test func ambientPausesWithoutBacklight() throws {
+        let r = try rig(withBacklight: false, lux: [37]) { $0.ambient.enabled = true }
+        #expect(r.scheduler.activeRepeating.count == 1)
+        r.model.handle(.sleep)
+        #expect(r.scheduler.activeRepeating.isEmpty)
+        r.model.handle(.sessionActive)
+        #expect(r.scheduler.activeRepeating.count == 1)
+    }
+
     @Test func ambientChangeAnimates() throws {
         let r = try rig(lux: [2.3], animationDuration: 0.6) { $0.ambient.enabled = true }
         #expect(!r.model.isAnimating)

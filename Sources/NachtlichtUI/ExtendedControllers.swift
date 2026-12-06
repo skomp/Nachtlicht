@@ -84,9 +84,11 @@ extension AppModel {
 
     // MARK: Ambient light
 
-    /// Runs exactly while `hasAmbient && config.ambient.enabled && started`.
-    private func updateAmbientTimer() {
-        let wanted = started && ambient != nil && state.config.ambient.enabled
+    /// Runs exactly while `started && hasAmbient && config.ambient.enabled && !displaysAsleep && !disabled`.
+    func updateAmbientTimer() {
+        let wanted =
+            started && ambient != nil && state.config.ambient.enabled && !displaysAsleep
+            && !state.isDisabled(at: clock())
         if wanted, ambientTimer == nil {
             ambientFilter = AmbientFilter()  // no stale average from an earlier session
             ambientTimer = scheduler.schedule(after: Self.ambientInterval, repeating: Self.ambientInterval) {
