@@ -44,6 +44,7 @@ Focus order follows the visual top-to-bottom order.
 | Brightness slider | "<profile> brightness" | "37 percent" (was "Brightness: 37 %") | yes | this task |
 | Deep red slider | "<profile> deep red" | "37 percent" | yes | this task |
 | Start caption | text, incl. "Skipped today" | - | n/a | none |
+| Preview footer | text: "Moving a profile's sliders shows it on screen for a few seconds." | - | n/a | none; keyboard slider changes start the preview too |
 
 ## Location tab
 

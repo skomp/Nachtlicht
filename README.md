@@ -84,6 +84,9 @@ Run the tests with `swift test`.
 Switch Automatic on to follow a daily schedule of four profiles. Each profile
 has its own temperature, brightness and deep red, a start and a fade time. A
 fade starts at its anchor and runs over the profile's fade time, as in f.lux.
+Moving a profile's temperature, brightness or deep red slider in Settings shows
+that profile on screen until 6 seconds after the last change, even while
+Nachtlicht is disabled. Closing Settings ends the preview at once.
 Defaults:
 
 | Profile | Starts at | Fade |

@@ -308,3 +308,17 @@ Result:
 **82. Ad-hoc hardened runtime (before the first release).** Build Extended locally (`bash scripts/build-app.sh --flavour extended`), then run `codesign --force --sign - --options runtime --entitlements Resources/NachtlichtExtended.entitlements "build/Nachtlicht Extended.app"` and launch it. Use "Use current location", ambient light and flicker reduction.
 Expected: all three work under the hardened runtime, which confirms the `dlopen` assumption before an Apple account exists.
 Result:
+
+## Schedule preview
+
+**83. Tab order.** Open Settings.
+Expected: the tabs read General, Schedule, Location, Displays, Ambient & Backlight (Extended only), Exceptions, Shortcuts; Settings opens on General; no » overflow button.
+Result:
+
+**84. Preview a profile.** During the day, open Settings > Schedule and move the Evening brightness slider.
+Expected: the screen fades to the Evening look (its temperature, brightness and deep red together) and fades back about 6 s after the last change; keeping the slider moving keeps the preview up.
+Result:
+
+**85. Preview while disabled, and ending early.** Disable Nachtlicht, then move a Night slider; then move it again and close Settings within 6 s.
+Expected: the Night look shows although Nachtlicht is disabled and returns to off afterwards; closing Settings ends the preview at once; the emergency reset shortcut during a preview also ends it at once.
+Result:

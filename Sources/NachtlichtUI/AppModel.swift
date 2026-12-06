@@ -104,6 +104,9 @@ public final class AppModel {
     @ObservationIgnored var backlightFadeTimer: (any ScheduledTimer)?
     @ObservationIgnored var settleTimer: (any ScheduledTimer)?
     @ObservationIgnored var backlightPollTimer: (any ScheduledTimer)?
+    /// Ends the Schedule settings preview `previewDuration` after the last slider change.
+    @ObservationIgnored var previewTimer: (any ScheduledTimer)?
+    var previewTimerArmed: Bool { previewTimer != nil }
     /// True while `startObservingChanges` is in force.
     @ObservationIgnored var observingBacklight = false
     /// True from a sleep event until the delayed re-apply after wake: the backlight is not watched.
@@ -226,6 +229,26 @@ public final class AppModel {
     /// Hides the recovery notice.
     public func dismissRecoveryNotice() { configRecovered = false }
 
+    /// How long the Schedule settings preview stays after the last slider change.
+    static let previewDuration: TimeInterval = 6
+
+    /// Shows `kind`'s look on screen and (re)starts the countdown that ends the preview.
+    public func previewProfile(_ kind: ProfileKind) {
+        send(.startPreview(kind))
+        previewTimer?.cancel()
+        previewTimer = scheduler.schedule(after: Self.previewDuration, repeating: nil) { [weak self] in
+            self?.endPreview()
+        }
+    }
+
+    /// Ends the preview at once. Does nothing when no preview is on.
+    public func endPreview() {
+        previewTimer?.cancel()
+        previewTimer = nil
+        guard state.preview != nil else { return }
+        send(.endPreview)
+    }
+
     public func send(_ event: AppEvent) {
         let now = clock()
         let before = state
@@ -236,6 +259,8 @@ public final class AppModel {
         if state.config.shortcuts != before.config.shortcuts { registerShortcuts() }
         switch event {
         case .emergencyReset:
+            previewTimer?.cancel()  // the reduce already cleared the preview
+            previewTimer = nil
             endPinImmediately()  // one set back to the user's level, no fade; before the apply re-evaluates the pin
             cancelAnimation()  // before restoreAll, so that no later frame tints the screen again
             applyAndSchedule(now: now, mode: .immediate)

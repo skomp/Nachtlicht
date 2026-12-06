@@ -77,6 +77,10 @@ struct ScheduleSettingsView: View {
                     displayedComponents: .hourAndMinute
                 )
                 .accessibilityLabel("Wake time")
+            } footer: {
+                Text("Moving a profile's sliders shows it on screen for a few seconds.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             ForEach(ProfileKind.allCases, id: \.self) { kind in
                 profileSection(kind, starts: starts, now: now)
@@ -160,6 +164,7 @@ struct ScheduleSettingsView: View {
                 var new = settings
                 new.adjustment.kelvin = v
                 model.send(.setProfile(kind, new))
+                model.previewProfile(kind)
             }
             slider(
                 "Brightness: \(percent(settings.adjustment.brightness))", label: "\(kind.title) brightness",
@@ -169,6 +174,7 @@ struct ScheduleSettingsView: View {
                 var new = settings
                 new.adjustment.brightness = v
                 model.send(.setProfile(kind, new))
+                model.previewProfile(kind)
             }
             slider(
                 "Deep red: \(percent(settings.adjustment.deepRed))", label: "\(kind.title) deep red",
@@ -178,6 +184,7 @@ struct ScheduleSettingsView: View {
                 var new = settings
                 new.adjustment.deepRed = v
                 model.send(.setProfile(kind, new))
+                model.previewProfile(kind)
             }
         }
     }
