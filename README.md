@@ -133,7 +133,9 @@ Extended build. The standard build has no "Ambient & Backlight" tab.
 - Honest note: whether this display flickers at low brightness has not been
   measured, so this mode makes no promise that it helps. The compensation
   assumes light is proportional to the backlight level; that is also
-  unmeasured, so check the result by eye.
+  unmeasured, so check the result by eye. At very low brightness the safety
+  floor limits the compensation, so the held screen can look a little brighter
+  than before.
 - Turn auto-brightness off while the backlight is held. The system drifts the
   level by a few percent and Nachtlicht puts it back only after it settles, so
   a large drift is visible for a few seconds.

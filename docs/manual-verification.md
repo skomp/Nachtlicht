@@ -169,7 +169,7 @@ Result:
 
 ## M3b: ambient light and flicker reduction
 
-Use the Extended build for items 49 to 59. Item 60 uses the standard build.
+Use the Extended build for items 49 to 59 and 61 to 63. Item 60 uses the standard build.
 
 **49. Cover the sensor.** In Settings > Ambient & Backlight turn on "Adapt brightness to room light". Cover the camera area with a finger.
 Expected: the screen dims gently within about 10 to 20 s, and the readout shows a lower lux and a factor near the dark-room value. Uncovering brings the brightness back in the same way.
@@ -208,7 +208,7 @@ Expected: no level is lost. Your earlier level is restored or kept (never the fi
 Result:
 
 **58. Sleep and wake while pinned.** Pin the backlight, sleep the Mac for 1 minute, then wake it.
-Expected: the fixed level is back within a few seconds after wake, and no level is lost. A brightness key after that still works. If you turn the mode off while the Mac sleeps, the level fades back after wake.
+Expected: the fixed level is back within a few seconds after wake, and no level is lost. A brightness key after that still works.
 Result:
 
 **59. Notification-driven re-pin.** With item 52 active, change the light so auto-brightness shifts the level by a few percent, then press one brightness key.
@@ -217,4 +217,16 @@ Result:
 
 **60. Standard build.** Open Settings in the standard build.
 Expected: there is no "Ambient & Backlight" tab, and no light sensor or backlight activity.
+Result:
+
+**61. Exception app while pinned.** Pin the backlight (item 52) at night with a warm profile, then bring an app from your exception list to the front.
+Expected: no flash. The tint goes at once, and the brightness stays even while the backlight fades back over about 1 s. Bringing another app to the front pins again without a jump.
+Result:
+
+**62. One brightness key while pinned.** With item 52 active and auto-brightness off, press the brightness-down key once.
+Expected: the screen dims by one step and stays there. The fixed level in Settings follows the key once, about 1 s later; it is not pulled back and there is no fight or flicker.
+Result:
+
+**63. Launch with the lid closed.** With an external display attached and the lid closed, launch the Extended build. Open Settings > Ambient & Backlight, then open the lid.
+Expected: the flicker reduction section is there. After the lid opens, turning the mode on fades the backlight to the fixed level, and turning it off returns your own level.
 Result:

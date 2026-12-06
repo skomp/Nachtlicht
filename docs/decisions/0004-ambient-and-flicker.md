@@ -21,13 +21,16 @@ M3b adds two features that need private macOS interfaces: dimming with the room 
 The pin is active only when all hold: flicker reduction is on, a backlight provider exists, the built-in display is online, and its effective adjustment is not nil (not disabled, not an exception, not excluded).
 
 ### Starting and leaving
+- The provider needs only the DisplayServices symbols. Each call checks that the built-in display is online and can change brightness, so an app launched with the lid closed (external display only) still offers the mode, and it works once the lid opens.
 - On start the app saves the user's level as `flicker.restoreLevel` (persisted, only while pinned) and fades the backlight to the fixed level over 1.0 s, 30 steps a second. The app does the fade because a set has none of its own.
 - Leaving the pin sets the backlight back to `restoreLevel`. Disable, an exception, exclusion, the toggle and an unplugged display fade over 1.0 s. The emergency reset and quit restore it at once.
 - After a crash or `kill -9`, the next launch finds a leftover `restoreLevel` and restores it.
 - `restoreLevel` is captured only when the level is finite and above 0, and cleared only after a successful set.
 
 ### Watching the level
-- The level is watched only while pinned. It uses the DisplayServices change notification (measured in the Step 0 probe), not polling. The callback runs on a background thread, hops to the main actor, records the level and re-arms a one-shot settle timer (Ruling R1: each notification feeds the pinner, because it needs every single step). A key press gives one notification; auto-brightness gives about 60 a second.
+- The level is watched only while pinned. It uses the DisplayServices change notification (measured in the Step 0 probe), not polling. The callback runs on a background thread, hops to the main actor and feeds the level to the pinner (Ruling R1: each notification feeds the pinner, because it needs every single step). A key press gives one notification; auto-brightness gives about 60 a second.
+- Ruling R8: the pinner gets the level the notification carries, `userInfo["value"]`. For a key press that is the key's target, while a read at that moment can be mid-glide (about 0.4 s) and would look like a smaller step. The callback reads it only if userInfo is a CFDictionary and the value a CFNumber (type IDs checked) and never touches the observer argument. Without a usable value the app reads the level.
+- A one-shot settle check (0.55 s) is armed while the pinner has an open window and re-armed by every observation, including the check itself, so a window opened at the check still resolves. With the window closed no timer runs.
 - Polling every 1.0 s is only a fallback when the notification symbol is missing.
 - Why watching is allowed despite the anti-goal against polling: spec §6.4 requires the mode to handle brightness keys and auto-brightness. It runs only while the opt-in mode is on and the pin is active.
 - Re-pin only after the level has been calm for 0.5 s. A set during the system glide after a key (about 0.4 s) would be overridden.
@@ -45,7 +48,7 @@ Auto-brightness drift is re-pinned only once it settles, so with auto-brightness
 ### Sleep and wake
 - Watching pauses on sleep and display sleep. It resumes about 2 s after wake, because the system glide after wake overrides earlier sets, with a fresh pinner and a re-set to the pinned level.
 - While asleep, pin start, the fade-out and the leftover restore are held, so a read of 0 or a mid-glide level is never captured. A disable during sleep fades back after wake.
-- Deviation, accepted: a sleep without a wake leaves watching paused until the next wake. Known and deferred: a quick re-sleep before the 2 s resume could run the resume while asleep.
+- Deviation, accepted: a sleep without a wake leaves watching paused until the next wake. A quick re-sleep before the 2 s resume cancels the pending resume, so it never runs while asleep.
 
 ### Unreadable level
 The built-in panel level can be unreadable (lid closed with an external display, a read failure). Then the user's saved level is never cleared and nothing is captured. It is restored when the panel can be read again. Ending a pin never clears `restoreLevel` without a successful set, otherwise the pinned level could later be saved as the user's.
@@ -55,6 +58,8 @@ The built-in panel level can be unreadable (lid closed with an external display,
 - Assumption: light rises in proportion to the backlight level. This is unmeasured; the owner checks the result by eye (checklist items 52 and 53).
 - `c` cannot exceed 1. If the fixed level is below the user's level, the screen is dimmer than before. The UI says so.
 - In an app-driven fade, each step sets the backlight and then applies the matching `c` at once, so perceived brightness does not jump.
+- When the pin ends because the adjustment becomes neutral (disable, an exception app, exclusion), the gamma would otherwise jump to identity at once while the backlight is still at the fixed level, and the screen would flash brighter for the 1 s fade (up to fixed / user level). So while a compensation below 1 is still set, the built-in display gets neutral colour at brightness `c`. The tint goes at once; the brightness follows the backlight down to the user's level.
+- At very low brightness the safety floor limits the compensation, so the held screen can look a little brighter than before.
 
 ## Flicker is unmeasured
 The mode makes no claim that the panel flickers or that a fixed level helps. Nobody measured it. The UI and the README say so. The mode exists so the owner can try it.

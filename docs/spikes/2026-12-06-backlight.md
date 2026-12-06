@@ -30,7 +30,7 @@ Measured on the owner's MacBook Air M5 (Mac17,4, macOS 27.2), with the owner at 
   - Treat smaller changes as auto-brightness drift and re-pin.
   - Re-pin only after the level has been stable for about 0.5 s, so the system glide never wins.
 - Entering and leaving the mode fades the backlight over about 1 s, done by the app.
-- Detecting changes needs polling (no change notification was looked for). Poll only while the mode is on.
+- Detecting changes: superseded by the notification probe below. A change notification exists, so the app watches it while the pin is active and polls (every 1.0 s) only if the symbol is missing; see "Backlight change notification" and ADR 0004.
 - Still unverified: whether the panel uses PWM at all, and how large automatic changes behave in a big lighting change.
 
 ## Ambient light sensor (read-only probe, same day)
