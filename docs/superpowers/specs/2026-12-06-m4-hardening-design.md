@@ -22,7 +22,7 @@ Success: a tagged release on GitHub carries a signed, notarized **Nachtlicht Ext
 
 **Goals**
 1. CI workflow: build both flavours, run all tests, fail on any compiler warning, verify the standard binary contains no private-API strings.
-2. Release workflow: build both flavours with Developer ID signing and the hardened runtime, notarize and staple the Extended app, publish it (zip) to a draft GitHub Release with a SHA-256 checksum; keep the signed standard app as a workflow artifact only.
+2. Release workflow: build both flavours with Developer ID signing and the hardened runtime, notarize and staple the Extended app, package it as a signed, notarized installer (`.pkg`) and publish that to a draft GitHub Release with a SHA-256 checksum; keep the signed standard app as a workflow artifact only.
 3. Runner guide for registering the owner's M1/M2 as a self-hosted runner, and the secrets the release needs.
 4. Performance: a measurement script and recorded numbers against the targets (≈0 % idle CPU, no periodic wake-ups while stable, memory in the tens of MB), for the standard app and for Extended with ambient and flicker on.
 5. Recovery: automated tests for every recovery path the model owns; a manual checklist for the rest.
@@ -32,7 +32,7 @@ Success: a tagged release on GitHub carries a signed, notarized **Nachtlicht Ext
 9. Licence: MIT, `LICENSE` file, README note.
 10. Close the known follow-ups (§8).
 
-**Non-goals**: App Store submission; Intel Macs; macOS before 26; auto-update (Sparkle or similar); a DMG installer with artwork; Homebrew cask; telemetry of any kind.
+**Non-goals**: App Store submission; Intel Macs; macOS before 26; auto-update (Sparkle or similar); a disk image; Homebrew cask; telemetry of any kind.
 
 **Anti-goals** (the release fails even if it "works" when):
 - a workflow runs or spends minutes before the owner switches it on;
@@ -63,14 +63,17 @@ Success: a tagged release on GitHub carries a signed, notarized **Nachtlicht Ext
 - *Apple ID + app-specific password*: works, but ties CI to a personal login. Rejected.
 - *Ad-hoc fallback when secrets are missing*: rejected for releases (owner wants signed binaries; an anti-goal forbids unsigned publication). The release workflow fails early and clearly instead. CI builds stay ad-hoc.
 
-**Packaging**: zip via `ditto -c -k --keepParent` (preserves the signature; notarytool accepts zip). DMG rejected as a non-goal.
+**Packaging** (owner: "the less people can get wrong, the better")
+- *Installer package (`.pkg`)* (chosen): double-click, Continue, done; it always lands in `/Applications`, so the app can't be run from a download folder or a mounted image (which breaks launch at login and triggers App Translocation). A pre-install script quits a running copy first, so gamma and the backlight are restored before the files are replaced. Cost: needs a second certificate from the same account (Developer ID Installer), and uninstalling is a documented manual step.
+- *Disk image with a drag-to-Applications link*: familiar, one certificate, but users can still run the app from the mounted image or skip the drag. Rejected.
+- *Zip*: the most ways to get it wrong (runs from Downloads). Rejected.
 
 ## 6. Design
 
 ### 6.1 Build script changes
 - `--sign <identity>` with a real identity adds `--options runtime --timestamp`; ad-hoc (`-`) stays as today.
 - New `--version <x.y.z>` sets `CFBundleShortVersionString`; `CFBundleVersion` gets the commit count. Default keeps today's describe-based behaviour for local builds.
-- New `scripts/check-private-api.sh <app>` (the M3b R4 `strings` check) and `scripts/notarize.sh <app> <zip>` (zip, `notarytool submit --wait`, `stapler staple`, re-zip, `spctl --assess` check), used by both workflows and runnable locally.
+- New `scripts/check-private-api.sh <app>` (the M3b R4 `strings` check) `scripts/build-pkg.sh <app> <version>` (`pkgbuild` with install location `/Applications`, a `preinstall` script that asks a running copy to quit — by bundle ID, old and new — and waits up to 10 s, then `productbuild` with a short welcome/licence page; signed with the Developer ID Installer identity when given, unsigned otherwise for local tests), and `scripts/notarize.sh <pkg>` (`notarytool submit --wait`, `stapler staple`, `spctl --assess --type install` check). All are used by the workflows and runnable locally.
 
 - Bundle IDs change to `io.github.skomp.nachtlicht` / `io.github.skomp.nachtlicht.extended` (build script and any code that names them). `scripts/migrate-config.sh` copies an existing config from the old location to the new one once, only if the new one does not exist, and prints what it did; the owner runs it. The standard app's entitlements stay the sandbox entitlement; signing it with Developer ID keeps the sandbox.
 
@@ -82,8 +85,8 @@ Success: a tagged release on GitHub carries a signed, notarized **Nachtlicht Ext
 ### 6.3 Release workflow (`.github/workflows/release.yml`)
 - Trigger: `workflow_dispatch` with inputs `tag` (must match `v<major>.<minor>.<patch>` and exist) and `runner`.
 - Fails early if any signing secret is missing.
-- Steps: checkout the tag; run the CI steps; import the Developer ID certificate into a temporary keychain (deleted in an `always()` step); build both flavours with `--sign` and `--version`; notarize and staple Extended; verify with `codesign --verify --strict` and `spctl --assess`; create a **draft** GitHub Release for the tag with `Nachtlicht-Extended-<version>.zip` and its `.sha256`; upload the signed standard app only as a workflow artifact (short retention).
-- Secrets: `DEVELOPER_ID_CERT_P12` (base64), `DEVELOPER_ID_CERT_PASSWORD`, `DEVELOPER_ID_IDENTITY`, `NOTARY_KEY_P8` (base64), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`. Never echoed; `permissions: contents: write` only for this workflow.
+- Steps: checkout the tag; run the CI steps; import the Developer ID certificate into a temporary keychain (deleted in an `always()` step); build both flavours with `--sign` and `--version`; verify the Extended app with `codesign --verify --strict`; build `Nachtlicht-Extended-<version>.pkg`, sign it with the installer identity, notarize and staple it, verify with `spctl --assess --type install`; create a **draft** GitHub Release for the tag with the `.pkg` and its `.sha256`; upload the signed standard app only as a workflow artifact (short retention).
+- Secrets: `DEVELOPER_ID_CERT_P12` (base64; holds both the Developer ID Application and Developer ID Installer certificates), `DEVELOPER_ID_CERT_PASSWORD`, `DEVELOPER_ID_IDENTITY`, `DEVELOPER_ID_INSTALLER_IDENTITY`, `NOTARY_KEY_P8` (base64), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`. Never echoed; `permissions: contents: write` only for this workflow.
 - The owner publishes the draft by hand.
 
 ### 6.4 Runner and release docs (`docs/ci.md`)
@@ -102,10 +105,10 @@ Audit each view (popover, all settings tabs, shortcut recorder): every control h
 Checklist for an M1/M2 (standard and Extended, the core visible checks and the Extended sensor/backlight checks). README support statement: Apple Silicon, macOS 26 or later; Extended features depend on private APIs measured on the owner's M5 Air.
 
 ### 6.9 Install docs and licence
-README: download from Releases, verify the checksum, move to Applications, first launch, what Extended does and that it uses private APIs, uninstalling (app + config paths), recovering a dark screen (emergency shortcut, Shift at launch, deleting the config). `LICENSE` (MIT, "Copyright (c) 2026 Robert von Massow") and a README licence line.
+README: download the installer from Releases, optionally verify the checksum, open it and follow the steps, first launch, what Extended does and that it uses private APIs, uninstalling (app + config paths), recovering a dark screen (emergency shortcut, Shift at launch, deleting the config). `LICENSE` (MIT, "Copyright (c) 2026 Robert von Massow") and a README licence line.
 
 ## 7. Testing and verification
-Automated: the new recovery tests and any fixes' tests; the workflows are validated statically (`actionlint` if available, otherwise YAML parse) — never run in this milestone. Manual: new checklist items for performance, recovery, VoiceOver, compatibility, and the first signed release (opens without a warning on a second Mac; flicker and ambient still work under the hardened runtime).
+Automated: the new recovery tests and any fixes' tests; the workflows are validated statically (`actionlint` if available, otherwise YAML parse) — never run in this milestone. Manual: new checklist items for performance, recovery, VoiceOver, compatibility, and the first signed release (the installer opens and installs without a warning on a second Mac, an upgrade over a running copy quits it cleanly; flicker and ambient still work under the hardened runtime).
 
 ## 8. Follow-ups closed in M4
 1. One unreadable display triggers a global restore on every display reload — restore only that display.
