@@ -335,3 +335,9 @@ Result:
 **88. Visible preview.** Move a slider of a profile that is not on screen; also do it while a manual adjustment from the popover is in force (the sentence then says "Now: Manual until …"), editing the active profile.
 Expected: a banner "Previewing <profile>. Back to the current look in N s." counts down, the heading says "previewing", Stop preview ends it at once, and the screen goes back to the current look (the manual one in the second case). Resume schedule under the bar ends the manual adjustment.
 Result:
+
+## Installer
+
+**89. Upgrade while running.** With Nachtlicht Extended running and tinting the screen, open a newer `.pkg` and install it. Then repeat with the app quit.
+Expected: the tint goes away during the install and comes back by itself shortly after it finishes (menu bar icon back, settings kept). With the app quit beforehand, it stays closed. The last page says the app starts again by itself if it was running.
+Result:

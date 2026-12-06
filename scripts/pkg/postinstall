@@ -1,0 +1,45 @@
+#!/bin/bash
+# Installer postinstall: start Nachtlicht Extended again for each user who had
+# it running when the preinstall stopped it. The preinstall records their uids,
+# one per line, in NACHTLICHT_RELAUNCH_FILE, else
+# $INSTALLER_TEMP/nachtlicht-relaunch-uids. No record, no relaunch.
+# Never fails the install: every problem (no GUI session, unknown user, a
+# command-line or MDM install, an app that will not open) is skipped and the
+# script exits 0. Like the preinstall, no "set -e" and no option handling; the
+# installer passes package path, destination, target volume and root.
+# NACHTLICHT_POSTINSTALL_DRY_RUN=1 only reports and leaves the record in place.
+# NACHTLICHT_POSTINSTALL_APP overrides the app path (tests only).
+app="${NACHTLICHT_POSTINSTALL_APP:-/Applications/Nachtlicht Extended.app}"
+record="${NACHTLICHT_RELAUNCH_FILE:-${INSTALLER_TEMP:+$INSTALLER_TEMP/nachtlicht-relaunch-uids}}"
+volume="${3:-/}"
+dry="${NACHTLICHT_POSTINSTALL_DRY_RUN:-}"
+
+uids=""
+if [ -n "$record" ] && [ -f "$record" ]; then
+    uids=$(grep -E '^[0-9]+$' "$record" | grep -vx '0' | sort -u)
+    [ "$dry" = "1" ] || rm -f "$record"
+fi
+
+# Installed somewhere other than the running system: nothing to start here.
+[ "$volume" = "/" ] || uids=""
+
+if [ "$dry" = "1" ]; then
+    said=""
+    for uid in $uids; do
+        user=$(id -un "$uid" 2>/dev/null) || continue
+        echo "would relaunch: $app for $user (uid $uid)"
+        said=1
+    done
+    [ -n "$said" ] || echo "nothing to relaunch"
+    exit 0
+fi
+
+[ -n "$uids" ] || exit 0
+[ -d "$app" ] || exit 0
+
+for uid in $uids; do
+    user=$(id -un "$uid" 2>/dev/null) || continue
+    launchctl print "gui/$uid" >/dev/null 2>&1 || continue
+    launchctl asuser "$uid" sudo -u "$user" open -a "$app" >/dev/null 2>&1 || true
+done
+exit 0

@@ -22,8 +22,8 @@ Apple Silicon and macOS 26 or later.
 4. Start Nachtlicht Extended from Applications. A menu bar icon appears.
 
 If Nachtlicht Extended is running, the installer quits it first, which
-restores the backlight and colours. If it cannot quit within 10 s, the install
-fails. The installer window shows only a generic failure; the reason is in
+restores the backlight and colours, and starts it again when the install is
+done. If it cannot quit within 10 s, the install fails. The installer window shows only a generic failure; the reason is in
 `/var/log/install.log`. Quit the app and install again.
 
 The standard (sandboxed) build is source-only for now; see "Build and install".

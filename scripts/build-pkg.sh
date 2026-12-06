@@ -47,6 +47,7 @@ ditto "$app" "$tmp/stage/$(basename "$app")"
 cp "$root/LICENSE" "$tmp/resources/LICENSE"
 cp "$root/scripts/pkg/resources/"* "$tmp/resources/"
 cp "$root/scripts/pkg/preinstall" "$tmp/scripts/preinstall"
+cp "$root/scripts/pkg/postinstall" "$tmp/scripts/postinstall"
 
 pkgbuild --analyze --root "$tmp/stage" "$tmp/components.plist" >/dev/null
 i=0

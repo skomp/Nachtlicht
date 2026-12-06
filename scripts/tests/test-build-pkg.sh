@@ -44,6 +44,7 @@ grep -q 'identifier="io.github.skomp.nachtlicht.extended.pkg"' "$info" || fail "
 grep -q 'relocatable="false"' "$info" || fail "pkg-info not relocatable=false"
 if grep -q '<relocate>' "$info"; then fail "<relocate> lists bundles"; fi
 [ -x "$comp/Scripts/preinstall" ] || fail "Scripts/preinstall not executable"
+[ -x "$comp/Scripts/postinstall" ] || fail "Scripts/postinstall not executable"
 
 files=$(pkgutil --payload-files "$pkg")
 printf '%s\n' "$files" | grep -qxF './Nachtlicht Extended.app/Contents/MacOS/NachtlichtExtended' \
