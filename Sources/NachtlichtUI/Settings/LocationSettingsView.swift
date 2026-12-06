@@ -57,7 +57,9 @@ struct LocationSettingsView: View {
                     Button("Clear") { clear() }
                         .disabled(location == nil && latitudeText.isEmpty && longitudeText.isEmpty)
                         .accessibilityLabel("Clear location")
-                    if lookingUp { ProgressView().controlSize(.small) }
+                    if lookingUp {
+                        ProgressView().controlSize(.small).accessibilityLabel("Looking up location")
+                    }
                 }
                 if let lookupError {
                     Text(lookupError)

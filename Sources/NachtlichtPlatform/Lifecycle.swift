@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "Lifecycle")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "Lifecycle")
 
 @MainActor
 public enum Lifecycle {

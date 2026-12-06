@@ -86,6 +86,29 @@ struct AppModelTests {
         #expect(abs(g.b - 0.37) < 1e-6)
     }
 
+    @Test func recoveredConfigRaisesNotice() throws {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: dir.appendingPathComponent("config.json"))
+        let model = AppModel(store: ConfigStore(directory: dir), output: FakeOutput(), startDisabled: false, animationDuration: 0)
+        #expect(model.configRecovered)
+        #expect(model.configBackupWritten)
+        model.dismissRecoveryNotice()
+        #expect(!model.configRecovered)
+    }
+
+    @Test func recoveryNoticeTextDependsOnBackup() {
+        #expect(recoveryNoticeText(backupWritten: true)
+            == "Your settings could not be read, so Nachtlicht started with defaults. The old file was kept as config.json.corrupt.")
+        #expect(recoveryNoticeText(backupWritten: false)
+            == "Your settings could not be read, so Nachtlicht started with defaults. The old file could not be kept.")
+    }
+
+    @Test func cleanConfigHasNoNotice() {
+        let model = AppModel(store: tempStore(), output: FakeOutput(), startDisabled: false, animationDuration: 0)
+        #expect(!model.configRecovered)
+    }
+
     @Test func startDisabledAppliesIdentity() {
         let out = FakeOutput()
         let store = tempStore()

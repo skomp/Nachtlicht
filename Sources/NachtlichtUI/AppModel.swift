@@ -6,7 +6,7 @@ import NachtlichtPlatform
 import Observation
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "AppModel")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "AppModel")
 
 @MainActor @Observable
 public final class AppModel {
@@ -28,6 +28,9 @@ public final class AppModel {
     public private(set) var hotKeyAttempted = false
     /// Actions whose hotkey failed to register in the last attempt. Observable, so Settings refreshes.
     public private(set) var shortcutFailures: Set<ShortcutAction> = []
+    /// True when the config file was unusable at launch and the app started with defaults. Observable.
+    public private(set) var configRecovered = false
+    public private(set) var configBackupWritten = false
     /// True when the emergency reset runs on the default combo instead of the bound one.
     public private(set) var emergencyFellBack = false
     /// The subset of `shortcutFailures` whose combo the emergency reset holds. Observable.
@@ -105,6 +108,9 @@ public final class AppModel {
     @ObservationIgnored var observingBacklight = false
     /// True from a sleep event until the delayed re-apply after wake: the backlight is not watched.
     @ObservationIgnored var backlightAsleep = false
+    /// True from a sleep event until wake or session activation: the ambient sensor is not polled.
+    /// Independent of the backlight provider.
+    @ObservationIgnored var displaysAsleep = false
     /// Set by `prepareForExit`: nothing pins again while the process ends.
     @ObservationIgnored var isExiting = false
 
@@ -141,8 +147,10 @@ public final class AppModel {
         self.backlight = backlight
         self.animationDuration = max(animationDuration, 0)
         let loaded = store.load()
+        configRecovered = loaded.recovered
+        configBackupWritten = loaded.backupWritten
         if loaded.recovered {
-            log.error("Config was unusable; started with defaults (original kept as config.json.corrupt)")
+            log.error("Config was unusable; started with defaults (backup written: \(loaded.backupWritten))")
         }
         let now = clock()
         var initial = AppState(config: loaded.config)
@@ -214,6 +222,9 @@ public final class AppModel {
     /// An `.evaluate` this much later than the timer's date is treated as immediate: after sleep the
     /// wall-clock timer can fire before `didWake`, and the gains on screen may be stale.
     static let lateEvaluationTolerance: TimeInterval = 5
+
+    /// Hides the recovery notice.
+    public func dismissRecoveryNotice() { configRecovered = false }
 
     public func send(_ event: AppEvent) {
         let now = clock()
@@ -332,12 +343,16 @@ public final class AppModel {
             wakeReapply?.cancel()
             wakeReapply = nil
             pauseBacklightForSleep()  // nothing else: the gains stay as they are
+            displaysAsleep = true
+            updateAmbientTimer()
             return
         case .displaysChanged:
             output.reloadDisplays()
             refreshOnlineDisplays()
             rememberDisplays()
-        case .wake, .sessionActive: output.invalidate()
+        case .wake, .sessionActive:
+            output.invalidate()
+            displaysAsleep = false
         case .clockChanged: break
         }
         reevaluateNow()

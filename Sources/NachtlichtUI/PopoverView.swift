@@ -22,6 +22,15 @@ struct PopoverView: View {
         let disabled = model.isDisabledNow
         let clamped = effectiveBrightness > manual.brightness + 0.0005
         VStack(alignment: .leading, spacing: 12) {
+            if model.configRecovered {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(recoveryNoticeText(backupWritten: model.configBackupWritten))
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Button("Dismiss") { model.dismissRecoveryNotice() }
+                        .accessibilityLabel("Dismiss settings notice")
+                }
+            }
             let status = model.status
             Text(statusLine(for: status, calendar: model.calendar, locale: locale))
                 .font(.headline)
@@ -68,7 +77,7 @@ struct PopoverView: View {
                 ) { Text("Color temperature") }
                     .labelsHidden()
                     .accessibilityLabel("Color temperature")
-                    .accessibilityValue("\(Int(manual.kelvin.rounded())) Kelvin, nominal")
+                    .accessibilityValue("\(spokenKelvin(manual.kelvin)), nominal")
             }
 
             VStack(alignment: .leading) {
@@ -82,10 +91,7 @@ struct PopoverView: View {
                 ) { Text("Brightness") }
                     .labelsHidden()
                     .accessibilityLabel("Brightness")
-                    .accessibilityValue(
-                        clamped
-                            ? "\(percent(manual.brightness)), floor-limited \(percent(effectiveBrightness))"
-                            : percent(manual.brightness))
+                    .accessibilityValue(spokenBrightness(manual.brightness, effective: effectiveBrightness))
             }
 
             VStack(alignment: .leading) {
@@ -96,7 +102,7 @@ struct PopoverView: View {
                 ) { Text("Deep red") }
                     .labelsHidden()
                     .accessibilityLabel("Deep red")
-                    .accessibilityValue(percent(manual.deepRed))
+                    .accessibilityValue(spokenPercent(manual.deepRed))
             }
 
             if model.hotKeyAttempted && !model.hotKeyRegistered {
@@ -133,4 +139,12 @@ struct PopoverView: View {
     }
 
     private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
+}
+
+/// The text of the settings-recovery notice; it promises a backup only when one was written.
+func recoveryNoticeText(backupWritten: Bool) -> String {
+    let base = "Your settings could not be read, so Nachtlicht started with defaults."
+    return backupWritten
+        ? base + " The old file was kept as config.json.corrupt."
+        : base + " The old file could not be kept."
 }

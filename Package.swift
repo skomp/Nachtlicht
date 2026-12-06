@@ -16,6 +16,7 @@ let package = Package(
         .executableTarget(name: "Nachtlicht", dependencies: ["NachtlichtUI"]),
         .executableTarget(name: "NachtlichtExtendedApp", dependencies: ["NachtlichtUI", "NachtlichtExtended"]),
         .testTarget(name: "NachtlichtCoreTests", dependencies: ["NachtlichtCore"]),
+        .testTarget(name: "NachtlichtExtendedTests", dependencies: ["NachtlichtExtended"]),
         .testTarget(
             name: "NachtlichtUITests",
             dependencies: ["NachtlichtUI", "NachtlichtCore", "NachtlichtPlatform"]),

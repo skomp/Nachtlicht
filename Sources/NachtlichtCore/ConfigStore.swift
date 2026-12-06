@@ -14,19 +14,19 @@ public struct ConfigStore: Sendable {
     private var backupURL: URL { directory.appendingPathComponent("config.json.corrupt") }
 
     /// `recovered` is true when an existing file was unusable (corrupt or newer schema). The original file is
-    /// left in place and copied to `config.json.corrupt`.
-    public func load() -> (config: NachtlichtConfig, recovered: Bool) {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return (.defaults, false) }
+    /// copied to `config.json.corrupt`; if the copy fails (for example an unreadable file), it is moved there
+    /// instead, so the bytes survive the next atomic save. `backupWritten` is true iff `config.json.corrupt`
+    /// now exists with the original bytes. This supersedes Ruling P4 (no backup for an unreadable file).
+    public func load() -> (config: NachtlichtConfig, recovered: Bool, backupWritten: Bool) {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return (.defaults, false, false) }
         guard let data = try? Data(contentsOf: fileURL) else {
-            backUp()
-            return (.defaults, true)
+            return (.defaults, true, backUp())
         }
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let header = try? decoder.decode(Header.self, from: data) else {
-            backUp()
-            return (.defaults, true)
+            return (.defaults, true, backUp())
         }
         var decoded: NachtlichtConfig?
         switch header.schemaVersion {
@@ -35,10 +35,9 @@ public struct ConfigStore: Sendable {
         default: decoded = nil
         }
         guard let decodedConfig = decoded else {
-            backUp()
-            return (.defaults, true)
+            return (.defaults, true, backUp())
         }
-        return (decodedConfig.normalized(), false)
+        return (decodedConfig.normalized(), false, false)
     }
 
     public func save(_ config: NachtlichtConfig) throws {
@@ -50,9 +49,12 @@ public struct ConfigStore: Sendable {
         try data.write(to: fileURL, options: .atomic)
     }
 
-    private func backUp() {
+    private func backUp() -> Bool {
         let fm = FileManager.default
         try? fm.removeItem(at: backupURL)
-        try? fm.copyItem(at: fileURL, to: backupURL)
+        if (try? fm.copyItem(at: fileURL, to: backupURL)) != nil { return true }
+        // Copy failed (e.g. unreadable): move the file aside so the next atomic save cannot destroy it.
+        try? fm.removeItem(at: backupURL)
+        return (try? fm.moveItem(at: fileURL, to: backupURL)) != nil
     }
 }

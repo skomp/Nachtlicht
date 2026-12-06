@@ -56,6 +56,67 @@ private func write(_ text: String, to dir: URL) throws {
         #expect(try Data(contentsOf: dir.appendingPathComponent("config.json")) == Data("{not json".utf8))
     }
 
+    @Test func truncatedFileRecovered() throws {
+        let dir = freshDirectory()
+        try ConfigStore(directory: dir).save(.defaults)
+        let url = dir.appendingPathComponent("config.json")
+        let full = try Data(contentsOf: url)
+        let half = full.prefix(full.count / 2)
+        try Data(half).write(to: url)
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.config == .defaults)
+        #expect(result.recovered)
+        #expect(try Data(contentsOf: url) == Data(half))
+        #expect(try Data(contentsOf: dir.appendingPathComponent("config.json.corrupt")) == Data(half))
+    }
+
+    @Test func wrongTypesRecovered() throws {
+        let dir = freshDirectory()
+        let text = #"{"schemaVersion":3,"manual":{"kelvin":"warm","deepRed":0,"brightness":1}}"#
+        try write(text, to: dir)
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.config == .defaults)
+        #expect(result.recovered)
+        #expect(try Data(contentsOf: dir.appendingPathComponent("config.json")) == Data(text.utf8))
+        #expect(try Data(contentsOf: dir.appendingPathComponent("config.json.corrupt")) == Data(text.utf8))
+    }
+
+    @Test(.enabled(if: getuid() != 0)) func unreadableFileRecovered() throws {
+        let dir = freshDirectory()
+        try write("{}", to: dir)
+        let url = dir.appendingPathComponent("config.json")
+        let backup = dir.appendingPathComponent("config.json.corrupt")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer {
+            for path in [url.path, backup.path] where FileManager.default.fileExists(atPath: path) {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+            }
+        }
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.config == .defaults)
+        #expect(result.recovered)
+        // The copy fails, so the file is moved aside; the bytes survive the next atomic save.
+        #expect(result.backupWritten)
+        #expect(FileManager.default.fileExists(atPath: backup.path))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        let mode = try FileManager.default.attributesOfItem(atPath: backup.path)[.posixPermissions] as? Int
+        #expect(mode == 0o000)
+    }
+
+    @Test func backupWrittenReportedOnCorruptFile() throws {
+        let dir = freshDirectory()
+        try write("not json", to: dir)
+        let result = ConfigStore(directory: dir).load()
+        #expect(result.recovered)
+        #expect(result.backupWritten)
+    }
+
+    @Test func backupNotWrittenWhenNothingRecovered() throws {
+        let result = ConfigStore(directory: freshDirectory()).load()
+        #expect(!result.recovered)
+        #expect(!result.backupWritten)
+    }
+
     @Test func newerSchemaNotOverwritten() throws {
         let dir = freshDirectory()
         let store = ConfigStore(directory: dir)

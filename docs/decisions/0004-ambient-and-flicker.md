@@ -43,7 +43,7 @@ The pin is active only when all hold: flicker reduction is on, a backlight provi
 - A settled level outside 0.1 to 1 is re-pinned, never adopted (Ruling R5). Around display sleep the panel can report 0, which would otherwise scale the saved user level down. So brightness keys cannot take the fixed level below 10 %.
 
 ### Auto-brightness
-Auto-brightness drift is re-pinned only once it settles, so with auto-brightness on a large drift is visible for a few seconds (the owner saw a re-pin within 0.2 s as invisible, but the drift arrives 2 to 4 s after the light changes and runs on). The README recommends turning auto-brightness off while the backlight is held.
+During a slow auto-brightness drift the settle window closes about every 0.5 s, because each notification moves the level by less than the 0.002 tolerance. So the level is re-pinned repeatedly while the drift goes on, not only once it settles. What stays visible is the step of up to 0.5 s between re-pins (the owner saw a re-pin within 0.2 s as invisible). The README recommends turning auto-brightness off while the backlight is held.
 
 ### Sleep and wake
 - Watching pauses on sleep and display sleep. It resumes about 2 s after wake, because the system glide after wake overrides earlier sets, with a fresh pinner and a re-set to the pinned level.
@@ -66,9 +66,9 @@ The mode makes no claim that the panel flickers or that a fixed level helps. Nob
 
 ## Ruling M3b-1: config
 - The config stays at `schemaVersion` 3. The new keys (`ambient`, `flicker`) are optional and default when absent. Older readers ignore unknown keys.
-- The Extended app has its own config path (unsandboxed, bundle `local.nachtlicht.extended`: `~/Library/Application Support/Nachtlicht/config.json`), so it never shares a file with the sandboxed standard app.
+- The Extended app has its own config path (unsandboxed, bundle `io.github.skomp.nachtlicht.extended`: `~/Library/Application Support/Nachtlicht/config.json`), so it never shares a file with the sandboxed standard app.
 - Ruling R7: this relies on the sandbox. A standard build made with `--no-sandbox` is also unsandboxed and uses the same path as the Extended app. They would then share one file, so settings (and a leftover `flicker.restoreLevel`) would be shared and could be overwritten by the other app. Do not run both flavours unsandboxed side by side.
 
 ## Consequences
 - The pin depends on unmeasured private-API behaviour (notification payload, level after wake). The checklist covers lid, sleep and wake, `kill -9` and the emergency reset.
-- The mode cannot stop the system from changing the level; it only puts it back after it settles.
+- The mode cannot stop the system from changing the level; it only puts it back, with a step of up to 0.5 s visible between re-pins.

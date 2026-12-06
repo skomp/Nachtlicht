@@ -3,7 +3,7 @@ import Foundation
 import NachtlichtCore
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "GammaTableOutput")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "GammaTableOutput")
 
 @MainActor
 public protocol DisplayOutput: AnyObject, Sendable {
@@ -34,6 +34,8 @@ public final class GammaTableOutput: DisplayOutput {
     public private(set) var displays: [DisplayInfo] = []
     /// Base tables by display ID, for every usable display seen, including ones that went away.
     private var bases: [CGDirectDisplayID: TransferTable] = [:]
+    /// Displays whose base read failed while online. Not retried until they go offline and come back.
+    private var failedReads: Set<CGDirectDisplayID> = []
     /// The gains last written successfully, per display key.
     private var lastApplied: [DisplayKey: ChannelGains] = [:]
     public var rendererChoices: [DisplayKey: RendererChoice] = [:]
@@ -46,17 +48,21 @@ public final class GammaTableOutput: DisplayOutput {
     /// that went away: one that comes back (lid closed, KVM switch) may still carry our tint, and
     /// re-reading it could compound the tint past the safety floor. Only displays never seen before
     /// get their base table read, after a ColorSync restore, and that restore happens only when there
-    /// is at least one such display. Unusable displays are skipped and retried next time.
+    /// is at least one such display. Unusable displays are skipped and retried after they reconnect:
+    /// a display whose read failed while online is not read again until it goes offline and comes back.
     private func loadDisplays() {
         // On an API error, keep what is known rather than forget bases that are still valid.
         guard let ids = onlineDisplayIDs() else { return }
-        let new = ids.filter { bases[$0] == nil }
-        if !new.isEmpty {
+        let toRead = Self.idsNeedingBaseRead(
+            online: ids, cached: Set(bases.keys), failed: failedReads)
+        var readFailed: Set<CGDirectDisplayID> = []
+        if !toRead.isEmpty {
             CGDisplayRestoreColorSyncSettings()
-            for id in new {
-                if let base = readBase(id) { bases[id] = base }
+            for id in toRead {
+                if let base = readBase(id) { bases[id] = base } else { readFailed.insert(id) }
             }
         }
+        failedReads = Self.nextFailed(previous: failedReads, online: ids, readFailed: readFailed)
         let keys = DisplayRegistry.assignKeys(ids.map { ($0, DisplayRegistry.stableKey(for: $0)) })
         displays = ids.map { id in
             let key = keys[id] ?? "id-\(id)"
@@ -64,6 +70,20 @@ public final class GammaTableOutput: DisplayOutput {
                 key: key, id: id, name: DisplayRegistry.name(for: id),
                 isBuiltIn: CGDisplayIsBuiltin(id) != 0, gammaCapable: bases[id] != nil)
         }
+    }
+
+    /// Online display IDs whose base table must be read: neither cached nor failed while online, in order.
+    nonisolated static func idsNeedingBaseRead(
+        online: [CGDirectDisplayID], cached: Set<CGDirectDisplayID>, failed: Set<CGDirectDisplayID>
+    ) -> [CGDirectDisplayID] {
+        online.filter { !cached.contains($0) && !failed.contains($0) }
+    }
+
+    /// The failed set after a reload: failures of displays still online, plus this reload's new failures.
+    nonisolated static func nextFailed(
+        previous: Set<CGDirectDisplayID>, online: [CGDirectDisplayID], readFailed: Set<CGDirectDisplayID>
+    ) -> Set<CGDirectDisplayID> {
+        previous.intersection(online).union(readFailed)
     }
 
     /// The online display IDs; empty when there are none, nil when CoreGraphics reports an error.

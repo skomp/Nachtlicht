@@ -1,0 +1,37 @@
+#!/bin/bash
+# Installer preinstall: stop a running Nachtlicht Extended (old or new install,
+# same executable name) with SIGTERM so the app runs its own restore path.
+# Fails the install if the copy is still running after 10 s.
+# NACHTLICHT_PREINSTALL_DRY_RUN=1 only reports. NACHTLICHT_PREINSTALL_PROCESS
+# overrides the executable name (tests only).
+# Deliberately no "set -e" and no -h/--help handling, unlike the other scripts:
+# the installer runs this as root with a minimal environment and passes
+# positional arguments (package path, destination, volume, root) that must be
+# ignored. pgrep/pkill may race with a process that exits on its own, so a
+# non-zero status from either is expected and handled by the polling below.
+name="${NACHTLICHT_PREINSTALL_PROCESS:-NachtlichtExtended}"
+
+pids=$(pgrep -x "$name" | tr '\n' ' ')
+pids="${pids% }"
+
+if [ "${NACHTLICHT_PREINSTALL_DRY_RUN:-}" = "1" ]; then
+    if [ -z "$pids" ]; then
+        echo "nothing running"
+    else
+        echo "would stop: $name (pids $pids)"
+    fi
+    exit 0
+fi
+
+[ -n "$pids" ] || exit 0
+
+pkill -TERM -x "$name"
+i=0
+while [ "$i" -lt 20 ]; do
+    sleep 0.5
+    pgrep -x "$name" >/dev/null || exit 0
+    i=$((i + 1))
+done
+
+echo "Nachtlicht Extended is still running. Quit it and run the installer again." >&2
+exit 1

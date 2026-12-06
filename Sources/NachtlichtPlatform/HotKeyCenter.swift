@@ -3,7 +3,7 @@ import Foundation
 import NachtlichtCore
 import os
 
-private let log = Logger(subsystem: "local.nachtlicht", category: "HotKeyCenter")
+private let log = Logger(subsystem: "io.github.skomp.nachtlicht", category: "HotKeyCenter")
 
 /// Registers the global hotkeys for every `ShortcutAction` and invokes `handler` on the main actor.
 /// The caller must retain it for the app's lifetime; deallocation unregisters all hotkeys.
