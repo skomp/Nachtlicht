@@ -325,10 +325,10 @@ Expected: the Night look shows although Nachtlicht is disabled and returns to of
 Result:
 
 **86. Where am I.** Open Settings > Schedule at different times (day, a fade, evening).
-Expected: the bar has the headline "Today's schedule"; each profile's sliders sit under a bold heading with clear space above it; the bar's colours match the screen through the day, the line sits at the current time, the sentence names what is on screen and the active profile's heading says "active now" (also during the fade to the next one), the heading of a previewed profile says "previewing", and the headings are about 2 pt bigger than the text. In summer (sunset after Night's start) the bar shows no Evening.
+Expected: the bar has the headline "Today's schedule"; each profile's sliders sit under a bold heading with clear space above it; the bar's colours match the screen through the day, the line sits at the current time, the sentence names what is on screen, the headings show only the profile name (plus "previewing" during a preview), and the headings are about 2 pt bigger than the text. In summer (sunset after Night's start) the bar shows no Evening.
 Result:
 
-**87. Live edit of the profile on screen.** With Automatic on and nothing else in front, move a slider of the profile whose heading says "active now".
+**87. Live edit of the profile on screen.** With Automatic on and nothing else in front, move a slider of the profile the sentence under the bar names.
 Expected: the screen follows the slider directly; no banner, nothing changes back after 6 s. Moving a slider of another profile first and then the active one ends that preview at once.
 Result:
 

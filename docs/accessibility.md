@@ -48,7 +48,7 @@ Focus order follows the visual top-to-bottom order.
 | Today strip | "Today's schedule: Morning from 07:00, Day from 08:16, …" | - | n/a (one element) | new; the hour axis is hidden from VoiceOver |
 | Strip sentence | text, e.g. "Now: Manual until 21:15. Schedule: Evening." | - | n/a | new |
 | Resume schedule (strip) | "Resume schedule" | - | yes | new |
-| Profile heading | "Evening · active now", "· previewing"; heading | - | n/a | new |
+| Profile heading | "Evening", or "Evening · previewing" during a preview; heading | - | n/a | new |
 | Preview banner | text "Previewing Night. Back to the current look in 4 s." | count updates each second; the draining bar is hidden from VoiceOver; "Previewing <profile>" is announced when it appears | n/a | new |
 | Stop preview | "Stop preview" | - | yes | new |
 | Edit footer | text explaining live edits and previews | - | n/a | none; keyboard slider changes behave the same |

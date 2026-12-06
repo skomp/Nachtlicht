@@ -63,18 +63,11 @@ private func target(_ t: Date) -> ScheduleTarget { Schedule.target(at: t, schedu
     }
 
     @Test func headers() {
-        let steady = ScheduleTarget(
-            adjustment: .neutral, activeProfile: .evening, transitioningTo: nil, nextProfile: .night,
-            nextTransitionStart: .distantFuture, nextTransitionEnd: .distantFuture, nextUpdate: .distantFuture)
-        #expect(profileHeader(.evening, target: steady, previewing: nil) == "Evening · active now")
-        #expect(profileHeader(.night, target: steady, previewing: nil) == "Night")
-        #expect(profileHeader(.night, target: steady, previewing: .night) == "Night · previewing")
-        #expect(profileHeader(.evening, target: steady, previewing: .evening) == "Evening · previewing")
-        var fade = steady
-        fade.transitioningTo = .night
-        // No fade states in the headings: the outgoing profile stays "active now" until the fade ends.
-        #expect(profileHeader(.evening, target: fade, previewing: nil) == "Evening · active now")
-        #expect(profileHeader(.night, target: fade, previewing: nil) == "Night")
+        // Only a preview is marked; the sentence under the strip says what is on screen.
+        #expect(profileHeader(.evening, previewing: nil) == "Evening")
+        #expect(profileHeader(.night, previewing: nil) == "Night")
+        #expect(profileHeader(.night, previewing: .night) == "Night · previewing")
+        #expect(profileHeader(.evening, previewing: .night) == "Evening")
     }
 
     @Test func bannerCopy() {

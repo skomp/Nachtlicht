@@ -64,7 +64,6 @@ struct ScheduleSettingsView: View {
     var body: some View {
         let now = max(model.lastEvaluated, model.clock())  // reads lastEvaluated so "today" refreshes
         let starts = Schedule.profileStarts(on: now, schedule: schedule, calendar: model.calendar)
-        let target = Schedule.target(at: now, schedule: schedule, calendar: model.calendar)
         Form {
             Section {
                 ScheduleStripView(model: model)
@@ -94,7 +93,7 @@ struct ScheduleSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(ProfileKind.allCases, id: \.self) { kind in
-                profileSection(kind, starts: starts, now: now, target: target)
+                profileSection(kind, starts: starts, now: now)
             }
         }
         .formStyle(.grouped)
@@ -114,7 +113,7 @@ struct ScheduleSettingsView: View {
 
     @ViewBuilder
     private func profileSection(
-        _ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date, target: ScheduleTarget
+        _ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date
     ) -> some View {
         let settings = schedule[kind]
         let resolved = starts.first { $0.kind == kind }?.start
@@ -213,7 +212,7 @@ struct ScheduleSettingsView: View {
             }
         } header: {
             // Extra space above each phase so the three groups of sliders read apart.
-            Text(profileHeader(kind, target: target, previewing: model.state.preview))
+            Text(profileHeader(kind, previewing: model.state.preview))
                 .font(.system(size: NSFont.systemFontSize + 2, weight: .bold))
                 .padding(.top, 18)
                 .accessibilityAddTraits(.isHeader)

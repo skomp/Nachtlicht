@@ -87,12 +87,10 @@ func profilesOnScreen(_ status: AppStatus) -> Set<ProfileKind> {
     return Set([target.activeProfile] + (target.transitioningTo.map { [$0] } ?? []))
 }
 
-/// A profile section's title: "previewing" wins, else "active now" for the active profile (also
-/// during the fade to the next one). Fades get no label of their own.
-func profileHeader(_ kind: ProfileKind, target: ScheduleTarget, previewing: ProfileKind?) -> String {
-    if previewing == kind { return "\(kind.title) · previewing" }
-    if target.activeProfile == kind { return "\(kind.title) · active now" }
-    return kind.title
+/// A profile section's title, marked only while that profile is previewed. What is on screen is
+/// said by the sentence under the strip.
+func profileHeader(_ kind: ProfileKind, previewing: ProfileKind?) -> String {
+    previewing == kind ? "\(kind.title) · previewing" : kind.title
 }
 
 func previewBannerText(_ kind: ProfileKind, secondsLeft: Int) -> String {
