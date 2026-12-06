@@ -3,6 +3,8 @@
 Checks that need a real display and cannot be automated. Tick each item on the
 target Mac and fill in the result and date.
 
+For the order to run them in, see `docs/manual-test-plan.md`.
+
 ## M1: core app
 
 Setup: `scripts/build-app.sh --install`, then open Nachtlicht from
