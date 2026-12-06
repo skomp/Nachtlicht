@@ -340,4 +340,4 @@ Result:
 
 **89. Upgrade while running.** With Nachtlicht Extended running and tinting the screen, open a newer `.pkg` and install it. Then repeat with the app quit.
 Expected: the tint goes away during the install and comes back by itself shortly after it finishes (menu bar icon back, settings kept). With the app quit beforehand, it stays closed. The last page says the app starts again by itself if it was running.
-Result:
+Result: 2026-12-06, 0.9.x test installers on the owner's Mac: the running app came back by itself after the install. Not yet checked: the app stays closed when it was quit beforehand.
