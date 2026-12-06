@@ -165,4 +165,9 @@ public struct ManualOverride: Codable, Equatable, Sendable {
         self.adjustment = adjustment
         self.expiresAt = expiresAt
     }
+
+    /// Whether the override is still in force at `date`; it ends at `expiresAt` exactly.
+    public func isActive(at date: Date) -> Bool {
+        expiresAt.map { date < $0 } ?? true
+    }
 }

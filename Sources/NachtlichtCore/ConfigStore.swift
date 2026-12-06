@@ -30,17 +30,15 @@ public struct ConfigStore: Sendable {
         }
         var decoded: NachtlichtConfig?
         switch header.schemaVersion {
-        case 1: decoded = ConfigMigration.migrate(data: data, fromVersion: 1)
+        case 1, 2: decoded = ConfigMigration.migrate(data: data, fromVersion: header.schemaVersion)
         case NachtlichtConfig.currentSchemaVersion: decoded = try? decoder.decode(NachtlichtConfig.self, from: data)
         default: decoded = nil
         }
-        guard var config = decoded else {
+        guard let decodedConfig = decoded else {
             backUp()
             return (.defaults, true)
         }
-        config.safetyFloor = SafetyFloor.clamp(config.safetyFloor)
-        config.overrideExpiry = config.overrideExpiry.sanitized
-        return (config, false)
+        return (decodedConfig.normalized(), false)
     }
 
     public func save(_ config: NachtlichtConfig) throws {

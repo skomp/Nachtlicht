@@ -73,11 +73,53 @@ Turn on "Launch at login" in General settings. The app then starts with the
 right profile after you log in. The tint is re-applied after sleep, wake,
 unlock, display changes and time zone changes.
 
+### Displays
+
+Settings > Displays lists every connected display and every one remembered.
+
+- "Sync displays" (on by default) gives every display the same settings. Turn
+  it off to set a display on its own: pick it in the popover, then use the
+  sliders. The popover shows its display picker only when more than one
+  display is online and Sync is off.
+- Renderer: Automatic, Gamma table or Overlay. A display that gamma cannot
+  drive uses the overlay, a click-through dimming window. The overlay dims and
+  tints but cannot remove blue light, so it is weaker than gamma. It is hidden
+  from screenshots.
+- "Exclude from adjustments" keeps a display neutral.
+- Settings are kept per display (by its UUID) and return when it is plugged in
+  again. "Forget" removes an unplugged display.
+
+### App exceptions
+
+Settings > Exceptions lists apps that pause Nachtlicht. While one is in front,
+all displays are neutral. When you switch away, the current profile fades
+back. Priority, highest first: disabled, app exception, excluded display,
+manual override, schedule or manual mode.
+
+### Shortcuts
+
+Settings > Shortcuts rebinds them. A shortcut needs ⌃ or ⌥ (⌘ alone is
+refused). Defaults:
+
+| Action | Shortcut |
+|--------|----------|
+| Emergency reset | ⌃⌥⌘0 |
+| Enable or disable | ⌃⌥⌘P |
+| Warmer | ⌃⌥⌘← |
+| Cooler | ⌃⌥⌘→ |
+| Brighter | ⌃⌥⌘↑ |
+| Dimmer | ⌃⌥⌘↓ |
+| Toggle deep red | ⌃⌥⌘D |
+
+A step is 25 mired for temperature and 5 points for brightness. If another
+app already uses a combo, the row says "Unavailable".
+
 ### Emergency reset: ⌃⌥⌘0
 
 Press Control-Option-Command-0 to restore the display at once. This also
-disables Nachtlicht. If the app crashes or is force-quit, macOS restores the
-display by itself.
+disables Nachtlicht and removes any overlay. The emergency reset cannot be
+unbound. If your own binding for it is unavailable, ⌃⌥⌘0 is used instead.
+If the app crashes or is force-quit, macOS restores the display by itself.
 
 ### Settings
 

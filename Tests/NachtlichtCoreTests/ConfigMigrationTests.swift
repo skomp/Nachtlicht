@@ -18,7 +18,7 @@ private func tempDir() -> URL {
         try Data(json.utf8).write(to: dir.appendingPathComponent("config.json"))
         let result = ConfigStore(directory: dir).load()
         #expect(!result.recovered)
-        #expect(result.config.schemaVersion == 2)
+        #expect(result.config.schemaVersion == 3)
         #expect(!result.config.automatic)
         #expect(abs(result.config.manual.kelvin - 1344.3722345132742) < 1e-6)
         #expect(abs(result.config.manual.brightness - 0.34721403301886794) < 1e-9)
@@ -56,7 +56,7 @@ private func tempDir() -> URL {
         let dir = tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let text = "{\"schemaVersion\":3,\"future\":true}"
+        let text = "{\"schemaVersion\":4,\"future\":true}"
         try Data(text.utf8).write(to: dir.appendingPathComponent("config.json"))
         let result = ConfigStore(directory: dir).load()
         #expect(result.recovered)
@@ -105,7 +105,7 @@ private func tempDir() -> URL {
 
     @Test func defaultsMatchPlan() {
         let c = NachtlichtConfig.defaults
-        #expect(c.schemaVersion == 2)
+        #expect(c.schemaVersion == 3)
         #expect(c.automatic)
         #expect(c.overrideExpiry == .nextProfileChange)
         #expect(c.override == nil)

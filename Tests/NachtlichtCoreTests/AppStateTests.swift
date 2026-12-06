@@ -316,4 +316,93 @@ private func auto(_ events: AppEvent..., at t: Date = winterNoon, expiry: Overri
         #expect(auto(.setLocation(nil)).config.schedule.location == nil)
         #expect(auto(.setOverrideExpiry(.afterMinutes(99999))).config.overrideExpiry == .afterMinutes(10_080))
     }
+
+    // MARK: - Shortcut steps
+
+    @Test func steps() {
+        let warmer = state(.setKelvin(3400), .stepWarmer)
+        #expect(abs(warmer.config.manual.kelvin - 1e6 / (1e6 / 3400 + 25)) < 1e-9)
+        // The brief says ≈ 3141.1; the formula gives 3133.64.
+        #expect(abs(warmer.config.manual.kelvin - 3133.64) < 0.005)
+        let cooler = state(.setKelvin(3400), .stepCooler)
+        #expect(abs(cooler.config.manual.kelvin - 1e6 / (1e6 / 3400 - 25)) < 1e-9)
+        #expect(state(.setKelvin(6400), .stepCooler).config.manual.kelvin == 6500)
+        #expect(state(.setKelvin(505), .stepWarmer).config.manual.kelvin == 500)
+        #expect(state(.setBrightness(0.03), .stepDimmer).config.manual.brightness == 0)
+        #expect(state(.setBrightness(0.98), .stepBrighter).config.manual.brightness == 1)
+        #expect(abs(state(.setBrightness(0.37), .stepBrighter).config.manual.brightness - 0.42) < 1e-12)
+        #expect(abs(state(.setBrightness(0.37), .stepDimmer).config.manual.brightness - 0.32) < 1e-12)
+        #expect(state(.setDeepRed(0.37), .toggleDeepRed).config.manual.deepRed == 0)
+        #expect(state(.setDeepRed(0), .toggleDeepRed).config.manual.deepRed == 1)
+        #expect(state(.setDeepRed(0), .toggleDeepRed, .toggleDeepRed).config.manual.deepRed == 0)
+    }
+
+    @Test func stepInAutomaticCreatesOverride() {
+        let s = auto(.stepWarmer)
+        let target = Schedule.target(at: winterNoon, schedule: s.config.schedule, calendar: berlin)
+        let o = try! #require(s.config.override)
+        #expect(o.expiresAt == target.nextTransitionEnd)
+        #expect(abs(o.adjustment.kelvin - 1e6 / (1e6 / target.adjustment.kelvin + 25)) < 1e-9)
+        #expect(o.adjustment.brightness == target.adjustment.brightness)
+        #expect(s.status(at: winterNoon, calendar: berlin) == .override(until: target.nextTransitionEnd))
+        #expect(s.config.manual == NachtlichtConfig.defaults.manual)
+        // A further step edits the same override and keeps its expiry.
+        var t = s
+        t.reduce(.stepDimmer, now: winterNoon.addingTimeInterval(600), calendar: berlin)
+        #expect(t.config.override?.expiresAt == o.expiresAt)
+        #expect(t.config.override?.adjustment.kelvin == o.adjustment.kelvin)
+        #expect(abs((t.config.override?.adjustment.brightness ?? 0) - (target.adjustment.brightness - 0.05)) < 1e-12)
+    }
+
+    // MARK: - Exceptions and shortcuts
+
+    @Test func addExceptionNoDuplicates() {
+        let ps = AppException(bundleID: "com.adobe.Photoshop", name: "Photoshop")
+        let s = state(.addException(ps), .addException(AppException(bundleID: "com.adobe.Photoshop", name: "Adobe Photoshop 2027")),
+                      .addException(AppException(bundleID: "com.apple.FinalCut", name: "Final Cut Pro")))
+        #expect(s.config.exceptions == [ps, AppException(bundleID: "com.apple.FinalCut", name: "Final Cut Pro")])
+        let removed = state(.addException(ps), .removeException(bundleID: "com.adobe.Photoshop"),
+                            .removeException(bundleID: "com.example.missing"))
+        #expect(removed.config.exceptions.isEmpty)
+    }
+
+    @Test func setShortcut() {
+        let combo = KeyCombo(keyCode: 0x0F, modifiers: KeyCombo.controlKey | KeyCombo.shiftKey)
+        let s = state(.setShortcut(.warmer, combo), .setShortcut(.toggleDeepRed, nil))
+        #expect(s.config.shortcuts[.warmer] == combo)
+        #expect(s.config.shortcuts[.toggleDeepRed] == nil)
+        #expect(s.config.shortcuts[.cooler] == Shortcuts.defaults[.cooler])
+        // The emergency reset can be rebound but never unbound.
+        let reset = state(.setShortcut(.emergencyReset, combo), .setShortcut(.emergencyReset, nil))
+        #expect(reset.config.shortcuts[.emergencyReset] == combo)
+    }
+
+    /// Steps repair a hand-edited config: out-of-range values are clamped first, non-finite ones use the M1 defaults.
+    @Test func stepsRepairBadValues() {
+        func manual(_ a: DisplayAdjustment, _ e: AppEvent) -> DisplayAdjustment {
+            var cfg = NachtlichtConfig.defaults
+            cfg.automatic = false
+            cfg.manual = a
+            var s = AppState(config: cfg)
+            s.reduce(e, now: now, calendar: berlin)
+            return s.config.manual
+        }
+        let nanAll = DisplayAdjustment(kelvin: .nan, deepRed: .nan, brightness: .nan)
+        #expect(abs(manual(nanAll, .stepWarmer).kelvin - 1e6 / (1e6 / 3400 + 25)) < 1e-9)
+        #expect(abs(manual(nanAll, .stepCooler).kelvin - 1e6 / (1e6 / 3400 - 25)) < 1e-9)
+        #expect(manual(nanAll, .stepBrighter).brightness == 1)
+        #expect(abs(manual(nanAll, .stepDimmer).brightness - 0.95) < 1e-12)
+        #expect(manual(nanAll, .toggleDeepRed).deepRed == 1)
+        let inf = DisplayAdjustment(kelvin: .infinity, deepRed: 0, brightness: -.infinity)
+        #expect(abs(manual(inf, .stepWarmer).kelvin - 1e6 / (1e6 / 3400 + 25)) < 1e-9)
+        #expect(abs(manual(inf, .stepBrighter).brightness - 1) < 1e-12)
+        let wild = DisplayAdjustment(kelvin: 9100, deepRed: 0, brightness: 1.7)
+        #expect(abs(manual(wild, .stepWarmer).kelvin - 1e6 / (1e6 / 6500 + 25)) < 1e-9)
+        #expect(manual(wild, .stepCooler).kelvin == 6500)
+        #expect(manual(wild, .stepDimmer).brightness == 0.95)
+        let low = DisplayAdjustment(kelvin: -270, deepRed: 0, brightness: -0.4)
+        #expect(manual(low, .stepWarmer).kelvin == 500)
+        #expect(abs(manual(low, .stepCooler).kelvin - 1e6 / (1e6 / 500 - 25)) < 1e-9)
+        #expect(abs(manual(low, .stepBrighter).brightness - 0.05) < 1e-12)
+    }
 }

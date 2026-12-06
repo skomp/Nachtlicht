@@ -62,7 +62,7 @@ private func write(_ text: String, to dir: URL) throws {
         try store.save(.defaults)
         let url = dir.appendingPathComponent("config.json")
         let text = try String(contentsOf: url, encoding: .utf8)
-            .replacingOccurrences(of: "\"schemaVersion\" : 2", with: "\"schemaVersion\" : 3")
+            .replacingOccurrences(of: "\"schemaVersion\" : 3", with: "\"schemaVersion\" : 4")
         try write(text, to: dir)
         try Data("stale".utf8).write(to: dir.appendingPathComponent("config.json.corrupt"))
         let result = store.load()

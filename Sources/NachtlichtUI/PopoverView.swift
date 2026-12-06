@@ -38,6 +38,22 @@ struct PopoverView: View {
                     .accessibilityLabel("Resume schedule")
             }
 
+            let online = model.onlineDisplays
+            if online.count > 1 && !model.state.config.syncDisplays {
+                let names = pickerNames(online)
+                Picker(
+                    "Display",
+                    selection: Binding(
+                        get: { model.state.selectedDisplay ?? online[0].key },
+                        set: { model.send(.selectDisplay($0)) })
+                ) {
+                    ForEach(online, id: \.key) { d in
+                        Text(names[d.key] ?? d.name).tag(d.key)
+                    }
+                }
+                .accessibilityLabel("Display to adjust")
+            }
+
             if disabled {
                 Text("Changes apply when enabled")
                     .font(.caption)

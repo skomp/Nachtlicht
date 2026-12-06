@@ -21,6 +21,11 @@ struct StatusTextTests {
             nextTransitionStart: t, nextTransitionEnd: t, nextUpdate: t)
     }
 
+    @Test func exception() {
+        #expect(statusLine(for: .exception(appName: "Photoshop"), calendar: calendar, locale: locale)
+            == "Paused while Photoshop is in front")
+    }
+
     @Test func automaticSteady() {
         let s = statusLine(for: .automatic(target(active: .day, to: nil, next: .evening)), calendar: calendar, locale: locale)
         #expect(s == "Day · Evening at 15:53")
