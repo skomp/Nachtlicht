@@ -10,7 +10,12 @@ Usage: scripts/build-app.sh [options]
   --sandbox                    Sign with the App Sandbox entitlement.
   --no-sandbox                 Sign without it. Sandbox defaults: standard on,
                                extended off (extended is unsandboxed by design).
-  --sign <identity>            Codesign identity (default: ad-hoc, "-").
+  --sign <identity>            Codesign identity (default: ad-hoc, "-"). A real
+                               identity also enables the hardened runtime and
+                               a secure timestamp.
+  --version <x.y.z>            Set CFBundleShortVersionString (default:
+                               git describe). CFBundleVersion is always the
+                               commit count.
   --install                    Quit a running copy, then copy the app to
                                /Applications.
   -h, --help                   Show this help.
@@ -23,6 +28,7 @@ flavour=standard
 sandbox=""
 identity="-"
 install=0
+release_version=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -34,11 +40,19 @@ while [[ $# -gt 0 ]]; do
         --sign)
             [[ $# -ge 2 ]] || { echo "--sign needs a value" >&2; exit 2; }
             identity="$2"; shift 2 ;;
+        --version)
+            [[ $# -ge 2 ]] || { echo "--version needs a value" >&2; exit 2; }
+            release_version="$2"; shift 2 ;;
         --install) install=1; shift ;;
         -h | --help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+if [[ -n "$release_version" && ! "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Invalid --version: $release_version (use x.y.z)" >&2
+    exit 2
+fi
 
 case "$flavour" in
     standard)
@@ -60,7 +74,8 @@ sandbox="${sandbox:-$default_sandbox}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-version="$(git describe --tags --always 2>/dev/null || echo dev)"
+version="${release_version:-$(git describe --tags --always 2>/dev/null || echo dev)}"
+build_number="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
 swift build -c release --product "$product"
 bin_dir="$(swift build -c release --show-bin-path)"
@@ -74,11 +89,19 @@ sed -e "s|@EXECUTABLE@|$executable|g" \
     -e "s|@BUNDLE_ID@|$bundle_id|g" \
     -e "s|@NAME@|$app_name|g" \
     -e "s|@VERSION@|$version|g" \
+    -e "s|@BUILD@|$build_number|g" \
     Resources/Info.plist.template >"$app/Contents/Info.plist"
 
 sign_args=(--force --sign "$identity")
 if [[ "$sandbox" == 1 ]]; then
     sign_args+=(--entitlements Resources/Nachtlicht.entitlements)
+fi
+# A real identity (not ad-hoc) gets the hardened runtime and a secure
+# timestamp, as notarisation requires. This path cannot run without a
+# Developer ID certificate; it is first exercised by the owner's signed
+# release (release checklist, Task 11).
+if [[ "$identity" != "-" ]]; then
+    sign_args+=(--options runtime --timestamp)
 fi
 codesign "${sign_args[@]}" "$app"
 
