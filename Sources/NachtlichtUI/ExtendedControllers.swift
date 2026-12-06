@@ -123,8 +123,10 @@ extension AppModel {
     }
 
     /// Moves the pin towards the latest intent. Idempotent: a fade already heading there continues.
+    /// Held while the panel sleeps and until the delayed re-apply after wake: a level read then may be 0
+    /// or mid-glide, and sets may be overridden. `resumeBacklightAfterSleep` runs it again.
     func updatePin(now: Date) {
-        guard backlight != nil, started, !isExiting else { return }
+        guard backlight != nil, started, !isExiting, !backlightAsleep else { return }
         let wanted = pinRuleHolds(now: now)
         let target = state.config.flicker.backlightLevel
         switch pinPhase {
@@ -153,17 +155,30 @@ extension AppModel {
 
     /// Pin start: save the user's level (unless a leftover from a crash is kept), then fade to the pin.
     private func beginPin() {
-        guard let backlight else { return }
-        let current = backlight.level()
         if state.config.flicker.restoreLevel == nil {
-            guard let current else {
-                log.error("Backlight level unreadable; not pinning")
+            // Only a usable level becomes the user's reference: never nil, NaN, 0 or below.
+            guard let current = readPanelLevel(), current > 0 else {
+                log.error("Backlight level unreadable or 0; not pinning")
                 return
             }
             reduceExtended(.backlightRestoreLevel(current))
             flushPendingSave(force: true)  // persisted before the first set, so a crash can be undone
         }
         fadeBacklight(to: state.config.flicker.backlightLevel, endsPinned: true)
+    }
+
+    /// The backlight level read from the panel; nil when unknown (no provider, the built-in display
+    /// offline, an unreadable or non-finite value).
+    private func readPanelLevel() -> Double? {
+        guard builtInKey != nil, let level = backlight?.level(), level.isFinite else { return nil }
+        return level
+    }
+
+    /// Where a new fade starts: the last successful step of an interrupted fade, else a fresh read.
+    /// nil when the level on the panel is unknown.
+    private func fadeStartLevel() -> Double? {
+        if case .fading = pinPhase, let last = lastFadeSet, last.ok { return last.level }
+        return readPanelLevel()
     }
 
     private func endPinWithFade() {
@@ -179,11 +194,12 @@ extension AppModel {
     /// Starts a 1.0 s fade from the level on the panel now, replacing any running fade.
     /// The pinner is paused (watching stops) until the fade ends.
     private func fadeBacklight(to target: Double, endsPinned: Bool) {
-        let start: Double
-        if case .fading = pinPhase, let last = lastFadeSet {
-            start = last.level  // interrupted: continue from the step on the panel
-        } else {
-            start = backlight?.level() ?? lastFadeSet?.level ?? target
+        guard let start = fadeStartLevel() else {
+            // Unknown level (e.g. the lid closed with an external display): never assume it is at the
+            // target. Stop the pin without a fade and keep restoreLevel saved; the leftover rule restores
+            // it, or the next pin start keeps it, once the panel is readable again.
+            suspendPinWithUnknownLevel()
+            return
         }
         stopWatchingBacklight()
         cancelBacklightFade()
@@ -230,25 +246,43 @@ extension AppModel {
         lastFadeSet = nil
     }
 
+    private func suspendPinWithUnknownLevel() {
+        log.error("Backlight level unknown; pin suspended, the user's level is kept")
+        cancelBacklightFade()
+        stopWatchingBacklight()
+        setPinPhase(.idle)
+        lastFadeSet = nil
+        if state.backlightCompensation != nil { reduceExtended(.backlightCompensationChanged(nil)) }
+        applyGains(now: clock(), mode: .followAnimation)
+        flushPendingSave()
+    }
+
     private func cancelBacklightFade() {
         backlightFadeTimer?.cancel()
         backlightFadeTimer = nil
     }
 
-    /// Ruling R5: the machine or the displays sleep. Watching stops (with its timers); the pin state,
-    /// the compensation and restoreLevel stay as they are. A running fade still finishes.
+    /// Ruling R5: the machine or the displays sleep. Watching stops (with its timers) and a running fade
+    /// is paused; the pin phase, the compensation and restoreLevel stay as they are. Pin changes are held
+    /// until `resumeBacklightAfterSleep`.
     func pauseBacklightForSleep() {
         guard backlight != nil else { return }
         backlightAsleep = true
         stopWatchingBacklight()
+        cancelBacklightFade()
+        lastFadeSet = nil  // the fade continues from a fresh read after wake
     }
 
-    /// Ruling R5, at the delayed re-apply after wake: a fresh pinner on the pinned level, one set to it,
-    /// and watching again. Does nothing if the pin ended meanwhile, or without an earlier sleep.
+    /// Ruling R5, at the delayed re-apply after wake: a paused fade continues from a fresh read, then the
+    /// pin rule runs again (held while asleep). If still pinned: a fresh pinner on the pinned level, one
+    /// set to it, and watching again. Does nothing without an earlier sleep.
     func resumeBacklightAfterSleep() {
         guard backlightAsleep else { return }
         backlightAsleep = false
-        guard case .pinned = pinPhase, !isExiting, let backlight else { return }
+        guard !isExiting, let backlight else { return }
+        if case .fading(let endsPinned, let to) = pinPhase { fadeBacklight(to: to, endsPinned: endsPinned) }
+        updatePin(now: clock())
+        guard case .pinned = pinPhase else { return }
         let level = pinner.target
         pinner = BacklightPinner(target: level)
         backlight.setLevel(level)

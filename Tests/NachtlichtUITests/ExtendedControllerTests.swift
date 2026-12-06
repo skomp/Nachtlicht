@@ -25,6 +25,8 @@ final class FakeBacklight: BacklightControl {
     var sets: [Double] = []
     let notifies: Bool
     var setSucceeds = true
+    /// Like the real provider with the built-in display offline: unreadable, and sets fail.
+    var offline = false
     private(set) var handler: (@MainActor () -> Void)?
     private(set) var startCalls = 0
     private(set) var stopCalls = 0
@@ -35,11 +37,11 @@ final class FakeBacklight: BacklightControl {
         self.notifies = notifies
     }
 
-    func level() -> Double? { current }
+    func level() -> Double? { offline ? nil : current }
 
     func setLevel(_ value: Double) -> Bool {
         sets.append(value)
-        guard setSucceeds else { return false }
+        guard setSucceeds, !offline else { return false }
         current = value
         handler?()
         return true
@@ -466,13 +468,89 @@ struct ExtendedControllerTests {
         #expect(!r.model.pinActive)
     }
 
+    /// Lid closed with an external display: the built-in display goes offline, the provider cannot read
+    /// or set. The pin ends without a fade and the user's level stays saved.
+    private func takeBuiltInOffline(_ r: Rig) {
+        r.out.displays.removeAll { $0.key == "A" }
+        r.backlight!.offline = true
+        r.model.handle(.displaysChanged)
+    }
+
+    private func bringBuiltInBack(_ r: Rig) {
+        r.out.displays.insert(
+            DisplayInfo(key: "A", id: 1, name: "Fake A", isBuiltIn: true, gammaCapable: true), at: 0)
+        r.backlight!.offline = false
+        r.model.handle(.displaysChanged)
+    }
+
     @Test func builtInOfflineSuspendsPin() throws {
         let r = try pinnedRig()
-        r.out.displays.removeAll { $0.key == "A" }
-        r.model.handle(.displaysChanged)
+        takeBuiltInOffline(r)
+        r.scheduler.advance(by: 1.1)
+        #expect(!r.model.pinActive)
+        #expect(r.model.state.backlightCompensation == nil)
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        r.model.flushPendingSave()
+        #expect(r.store.load().config.flicker.restoreLevel == 0.577)
+        #expect(r.backlight?.current == 0.85)  // nothing could be set
+        #expect(r.scheduler.active.isEmpty)
+    }
+
+    @Test func builtInBackWithFlickerOffRestoresLevel() throws {
+        let r = try pinnedRig()
+        takeBuiltInOffline(r)
+        r.model.send(.setFlickerEnabled(false))
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        let before = r.backlight!.sets.count
+        bringBuiltInBack(r)
+        #expect(Array(r.backlight!.sets.dropFirst(before)) == [0.577])
+        #expect(r.backlight?.current == 0.577)
+        #expect(r.model.state.config.flicker.restoreLevel == nil)
+    }
+
+    @Test func builtInBackWithFlickerOnKeepsRestoreLevel() throws {
+        let r = try pinnedRig()
+        takeBuiltInOffline(r)
+        bringBuiltInBack(r)
+        r.scheduler.advance(by: 1.1)
+        #expect(r.model.pinActive)
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)  // not the pinned 0.85
+        #expect(r.store.load().config.flicker.restoreLevel == 0.577)
+        #expect(abs((r.model.state.backlightCompensation?.factor ?? 0) - 0.577 / 0.85) < 1e-9)
+        // Ending the pin now returns to the user's level.
+        r.model.send(.setFlickerEnabled(false))
         r.scheduler.advance(by: 1.1)
         #expect(r.backlight?.current == 0.577)
+    }
+
+    @Test func unreadableLevelAtPinEndKeepsRestoreLevel() throws {
+        let r = try pinnedRig()
+        let b = r.backlight!
+        b.current = nil  // momentarily unreadable
+        let before = b.sets.count
+        r.model.send(.disable(.indefinitely))
+        r.scheduler.advance(by: 1.1)
+        #expect(b.sets.count == before)  // no fade from a guessed level
         #expect(!r.model.pinActive)
+        #expect(r.model.state.backlightCompensation == nil)
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        b.current = 0.85
+        r.model.send(.evaluate)  // the next apply restores the leftover
+        #expect(Array(b.sets.dropFirst(before)) == [0.577])
+        #expect(r.model.state.config.flicker.restoreLevel == nil)
+    }
+
+    @Test func pinDoesNotCaptureUnusableLevel() throws {
+        for level in [0.0, -0.31, Double.nan] {
+            let r = try rig(level: level) {
+                $0.flicker.enabled = true
+                $0.flicker.backlightLevel = 0.85
+            }
+            r.scheduler.advance(by: 1.1)
+            #expect(!r.model.pinActive)
+            #expect(r.model.state.config.flicker.restoreLevel == nil)
+            #expect(r.backlight!.sets.isEmpty)
+        }
     }
 
     @Test func levelChangeWhilePinnedFades() throws {
@@ -630,14 +708,62 @@ struct ExtendedControllerTests {
 
     @Test func wakeWhenPinNoLongerHoldsFadesBack() throws {
         let r = try pinnedRig()
+        let b = r.backlight!
+        let before = b.sets.count
         r.model.handle(.sleep)
         r.model.send(.setFlickerEnabled(false))  // e.g. a timed change while asleep
         r.scheduler.advance(by: 1.1)
-        #expect(r.backlight?.current == 0.577)
+        #expect(b.sets.count == before)  // held while asleep
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        r.model.handle(.wake)
+        #expect(b.sets.count == before)  // held during the wake glide too
+        r.model.performWakeReapply()
+        r.scheduler.advance(by: 1.1)
+        #expect(b.current == 0.577)
+        #expect(!b.observing)
+        #expect(!r.model.pinActive)
+        #expect(r.model.state.config.flicker.restoreLevel == nil)
+    }
+
+    @Test func pinStartHeldWhileAsleep() throws {
+        let r = try rig { $0.flicker.backlightLevel = 0.85 }
+        let b = r.backlight!
+        r.model.handle(.sleep)
+        b.current = 0  // the panel while the displays sleep
+        r.model.send(.setFlickerEnabled(true))
+        r.scheduler.advance(by: 1.1)
+        #expect(b.sets.isEmpty)
+        #expect(r.model.state.config.flicker.restoreLevel == nil)
+        b.current = 0.4  // mid-glide on wake
+        r.model.handle(.wake)
+        #expect(r.model.state.config.flicker.restoreLevel == nil)
+        b.current = 0.577  // glide over
+        r.model.performWakeReapply()
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        r.scheduler.advance(by: 1.1)
+        #expect(b.current == 0.85)
+        #expect(r.model.pinActive)
+        #expect(b.observing)
+    }
+
+    @Test func fadeInterruptedBySleepContinuesAfterWake() throws {
+        let r = try rig {
+            $0.flicker.enabled = true
+            $0.flicker.backlightLevel = 0.85
+        }
+        let b = r.backlight!
+        r.scheduler.advance(by: 0.35)
+        r.model.handle(.sleep)
+        let before = b.sets.count
+        r.scheduler.advance(by: 3)
+        #expect(b.sets.count == before)
         r.model.handle(.wake)
         r.model.performWakeReapply()
-        #expect(!r.backlight!.observing)
-        #expect(!r.model.pinActive)
+        r.scheduler.advance(by: 1.1)
+        #expect(b.current == 0.85)
+        #expect(r.model.pinActive)
+        #expect(b.observing)
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
     }
 
     // MARK: Launch
