@@ -96,4 +96,34 @@ private let limits = AmbientSettings(enabled: true, darkFactor: 0.55, brightFact
         #expect(w != nil)
         #expect(w! < 1.0)
     }
+
+    @Test func publishedFactorFollowsTheMovingAverage() {
+        var f = AmbientFilter()
+        _ = f.add(lux: 9, at: at(0), limits: limits)
+        var ema = log(10.0)
+        var count = 0
+        for i in 1...12 {
+            let dt = 1.5
+            ema += (1 - exp(-dt / AmbientFilter.timeConstant)) * (log(151.0) - ema)
+            let expected = limits.darkFactor + (limits.brightFactor - limits.darkFactor)
+                * min(max((ema - log(6.0)) / (log(201.0) - log(6.0)), 0), 1)
+            if let v = f.add(lux: 150, at: at(Double(i) * dt), limits: limits) {
+                count += 1
+                #expect(abs(v - expected) < 1e-9)
+                break
+            }
+        }
+        #expect(count == 1)
+    }
+
+    @Test func nonIncreasingDateResetsSmoothing() {
+        for second in [120.0, 115.0] {
+            var f = AmbientFilter()
+            _ = f.add(lux: 9, at: at(100), limits: limits)
+            #expect(f.add(lux: 9, at: at(120), limits: limits) == nil)
+            let v = f.add(lux: 150, at: at(second), limits: limits)
+            #expect(v != nil)
+            #expect(abs(v! - ambientFactor(lux: 150, limits: limits)) < 1e-12)
+        }
+    }
 }
