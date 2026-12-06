@@ -10,7 +10,7 @@ private let log = Logger(subsystem: "local.nachtlicht", category: "AppModel")
 
 @MainActor @Observable
 public final class AppModel {
-    public private(set) var state: AppState
+    public internal(set) var state: AppState
     /// When the state was last re-evaluated. The evaluation timer updates it, so observers refresh.
     public private(set) var lastEvaluated: Date
 
@@ -52,7 +52,7 @@ public final class AppModel {
     @ObservationIgnored var menuBarDisplayID: () -> CGDirectDisplayID? = { nil }
     /// False until `start()`: events before it (the frontmost-app observer reports inside its init)
     /// only update the state.
-    @ObservationIgnored private var started = false
+    @ObservationIgnored private(set) var started = false
     /// The date the single evaluation timer is armed for, if any.
     @ObservationIgnored private(set) var scheduledEvaluation: Date?
     /// 1 while the evaluation timer is armed, else 0. There is never more than one.
@@ -78,6 +78,34 @@ public final class AppModel {
     @ObservationIgnored var wakeReapplyDelay: TimeInterval = 2
     var wakeReapplyPending: Bool { wakeReapply != nil }
 
+    // MARK: Extended controllers (ExtendedControllers.swift)
+
+    /// nil in the standard build: no ambient UI and no sensor polling.
+    @ObservationIgnored let ambient: AmbientLightSource?
+    /// nil in the standard build: no flicker mode and no backlight watching.
+    @ObservationIgnored let backlight: BacklightControl?
+    /// Arms the ambient, fade, settle and polling timers. Tests replace it before `start()`.
+    @ObservationIgnored var scheduler: any TimerScheduler = DispatchTimerScheduler()
+    /// The last finite sensor reading, for the readout. Observable.
+    public internal(set) var lastLux: Double?
+    /// True while the backlight is pinned or fading towards the pin. Observable.
+    public internal(set) var pinActive = false
+    @ObservationIgnored var ambientFilter = AmbientFilter()
+    @ObservationIgnored var ambientTimer: (any ScheduledTimer)?
+    @ObservationIgnored var pinPhase: PinPhase = .idle
+    @ObservationIgnored var pinner = BacklightPinner(target: FlickerSettings.defaultBacklightLevel)
+    @ObservationIgnored var backlightFadeSteps: [Double] = []
+    @ObservationIgnored var backlightFadeIndex = 0
+    /// The level of the last fade step, and whether that set succeeded.
+    @ObservationIgnored var lastFadeSet: (level: Double, ok: Bool)?
+    @ObservationIgnored var backlightFadeTimer: (any ScheduledTimer)?
+    @ObservationIgnored var settleTimer: (any ScheduledTimer)?
+    @ObservationIgnored var backlightPollTimer: (any ScheduledTimer)?
+    /// True while `startObservingChanges` is in force.
+    @ObservationIgnored var observingBacklight = false
+    /// Set by `prepareForExit`: nothing pins again while the process ends.
+    @ObservationIgnored var isExiting = false
+
     /// `from` holds every key of `to` it started with; a key missing from `from` shows its target at once.
     private struct Animation {
         var from: [DisplayKey: ChannelGains]
@@ -90,7 +118,7 @@ public final class AppModel {
     /// `immediate`: cancel any jump and show the target. `animated`: jump to the target.
     /// `evaluate`: jump if the status case changed, else like `followAnimation`.
     /// `followAnimation`: retarget a running jump, else show the target.
-    private enum ApplyMode { case immediate, animated, evaluate, followAnimation }
+    enum ApplyMode { case immediate, animated, evaluate, followAnimation }
 
     /// Applies nothing and installs no hooks: call `start()` once the emergency hotkey is in place.
     public init(
@@ -99,12 +127,16 @@ public final class AppModel {
         clock: @escaping () -> Date = Date.init,
         calendar: Calendar = .current,
         startDisabled: Bool,
-        animationDuration: TimeInterval = 0.6
+        animationDuration: TimeInterval = 0.6,
+        ambient: AmbientLightSource? = nil,
+        backlight: BacklightControl? = nil
     ) {
         self.store = store
         self.output = output
         self.clock = clock
         self.calendar = calendar
+        self.ambient = ambient
+        self.backlight = backlight
         self.animationDuration = max(animationDuration, 0)
         let loaded = store.load()
         if loaded.recovered {
@@ -125,6 +157,11 @@ public final class AppModel {
         timer?.cancel()
         frameTimer?.cancel()
         wakeReapply?.cancel()
+        ambientTimer?.cancel()
+        backlightFadeTimer?.cancel()
+        settleTimer?.cancel()
+        backlightPollTimer?.cancel()
+        if observingBacklight { backlight?.stopObservingChanges() }
     }
 
     /// The status at the injected clock, for the popover.
@@ -186,6 +223,7 @@ public final class AppModel {
         if state.config.shortcuts != before.config.shortcuts { registerShortcuts() }
         switch event {
         case .emergencyReset:
+            endPinImmediately()  // one set back to the user's level, no fade; before the apply re-evaluates the pin
             cancelAnimation()  // before restoreAll, so that no later frame tints the screen again
             applyAndSchedule(now: now, mode: .immediate)
             output.restoreAll()  // unconditional: restores ColorSync (and hides overlays) even if already disabled
@@ -215,9 +253,15 @@ public final class AppModel {
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry, .setSyncDisplays, .setDisplayExcluded,
             .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException,
-            .setAmbientEnabled, .setAmbientLimits, .setAmbientSensitivity, .ambientFactorChanged, .setFlickerEnabled,
-            .setFlickerLevel, .backlightRestoreLevel, .backlightCompensationChanged:
+            .setAmbientLimits, .setAmbientSensitivity:
             applyAndSchedule(now: now, mode: .immediate)
+        case .setAmbientEnabled, .ambientFactorChanged:
+            // A jump from the gains on screen: a running jump or schedule fade is replaced from its current
+            // frame, so nothing is cut short visibly.
+            applyAndSchedule(now: now, mode: .animated)
+        case .setFlickerEnabled, .setFlickerLevel, .backlightRestoreLevel, .backlightCompensationChanged:
+            // The backlight controller fades and compensates; the gamma is re-applied without cutting a jump.
+            applyAndSchedule(now: now, mode: .followAnimation)
         case .selectDisplay, .setShortcut:
             // No gains change (Ruling M3-10 for selectDisplay): re-apply without cutting a running jump short.
             applyAndSchedule(now: now, mode: .followAnimation)
@@ -296,8 +340,12 @@ public final class AppModel {
     /// is kept: it describes the machine, not the settings.
     public func resetAllSettings() {
         let shortcutsBefore = state.config.shortcuts
+        var config = NachtlichtConfig.defaults
+        // The user's backlight level is machine state too: the pin ends with a fade back to it.
+        config.flicker.restoreLevel = state.config.flicker.restoreLevel
         state = AppState(
-            config: .defaults, frontmostBundleID: state.frontmostBundleID, selectedDisplay: state.selectedDisplay)
+            config: config, frontmostBundleID: state.frontmostBundleID, selectedDisplay: state.selectedDisplay,
+            backlightCompensation: state.backlightCompensation)
         normalizeSelection()
         if state.config.shortcuts != shortcutsBefore { registerShortcuts() }
         applyAndSchedule(now: clock(), mode: .immediate)
@@ -309,8 +357,9 @@ public final class AppModel {
     @MainActor public static let live = AppModel.makeLive()
 
     /// Order matters: the emergency hotkey is registered before the first adjustment is applied.
+    /// The Extended app passes its providers; it must create at most one `DisplayServicesBacklight`.
     @MainActor
-    public static func makeLive() -> AppModel {
+    public static func makeLive(ambient: AmbientLightSource? = nil, backlight: BacklightControl? = nil) -> AppModel {
         let shift = Lifecycle.isShiftHeldNow
         // With every display on gamma, RoutedOutput only forwards to the gamma output and creates no window.
         let output = RoutedOutput(gamma: GammaTableOutput(), overlay: OverlayOutput())
@@ -319,7 +368,7 @@ public final class AppModel {
             .appendingPathComponent("Nachtlicht")
         let model = AppModel(
             store: ConfigStore(directory: directory), output: output,
-            calendar: .autoupdatingCurrent, startDisabled: shift)
+            calendar: .autoupdatingCurrent, startDisabled: shift, ambient: ambient, backlight: backlight)
         model.menuBarDisplayID = { DisplayRegistry.menuBarDisplayID() }
         let center = HotKeyCenter { [weak model] action in model?.handleShortcut(action) }
         // The registrar owns the centre for the app's lifetime; the centre holds the model weakly.
@@ -330,11 +379,12 @@ public final class AppModel {
                 conflictsWithEmergency: center.conflictsWithEmergency)
         }
         model.registerShortcuts()
-        Lifecycle.installTerminationRestore(output) { [weak model] in model?.flushPendingSave() }
+        // Quit restores the backlight at once and saves the cleared restore level before exit.
+        Lifecycle.installTerminationRestore(output) { [weak model] in model?.prepareForExit() }
         model.terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak model] _ in
-            MainActor.assumeIsolated { model?.flushPendingSave() }
+            MainActor.assumeIsolated { model?.prepareForExit() }
         }
         model.systemEvents = SystemEvents { [weak model] in model?.handle($0) }
         // Reports the current app synchronously here; before `start()` that only updates the state.
@@ -428,6 +478,13 @@ public final class AppModel {
 
     private func applyAndSchedule(now: Date, mode: ApplyMode) {
         guard started else { return }
+        applyGains(now: now, mode: mode)
+        armEvaluationTimer(now: now)
+        updateExtendedControllers(now: now)  // the pin rule after every apply
+    }
+
+    /// Shows the plan for `now` in `mode`. Arms no timer.
+    func applyGains(now: Date, mode: ApplyMode) {
         syncRendererChoices()
         let target = plan(at: now)
         let statusCase = Self.statusCase(state.status(at: now, calendar: calendar))
@@ -444,7 +501,6 @@ public final class AppModel {
             cancelAnimation()
             show(target)
         }
-        armEvaluationTimer(now: now)
     }
 
     private func armEvaluationTimer(now: Date) {
@@ -536,7 +592,7 @@ public final class AppModel {
     /// Never before `start()`: the frontmost observer reports inside its init, and a reduce that clears an
     /// expired disable or override must not rewrite an M2 file as v3 at launch (I-1). The change stays in
     /// memory and is saved with the first change after start.
-    private func scheduleSave() {
+    func scheduleSave() {
         guard started else { return }
         pendingSave?.cancel()
         let item = DispatchWorkItem { [weak self] in
