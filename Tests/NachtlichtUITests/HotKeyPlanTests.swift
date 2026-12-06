@@ -34,6 +34,7 @@ import Testing
         b[.dimmer] = b[.brighter]
         let plan = HotKeyPlan.make(b)
         #expect(plan.preFailed == [.dimmer])
+        #expect(plan.conflictsWithEmergency.isEmpty)
         #expect(plan.attempts.contains { $0.action == .brighter })
     }
 
@@ -42,7 +43,22 @@ import Testing
         b[.toggleDisable] = b[.emergencyReset]
         let plan = HotKeyPlan.make(b)
         #expect(plan.preFailed == [.toggleDisable])
+        #expect(plan.conflictsWithEmergency == [.toggleDisable])
         #expect(plan.attempts.first?.action == .emergencyReset)
+    }
+
+    /// M-4: the reset falls back to ⌃⌥⌘0, which another action holds. That action is pre-failed because
+    /// of the reset, not because another app uses the combo.
+    @Test func actionOnFallbackComboConflictsWithEmergency() {
+        var b = Shortcuts.defaults
+        b[.emergencyReset] = KeyCombo(keyCode: 0x00, modifiers: KeyCombo.shiftKey)  // unusable
+        b[.warmer] = defaultReset
+        let plan = HotKeyPlan.make(b)
+        #expect(plan.emergencyFellBack)
+        #expect(plan.attempts.first?.combo == defaultReset)
+        #expect(plan.preFailed == [.warmer])
+        #expect(plan.conflictsWithEmergency == [.warmer])
+        #expect(!plan.attempts.contains { $0.action == .warmer })
     }
 
     @Test func missingResetUsesDefault() {

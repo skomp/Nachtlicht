@@ -65,6 +65,9 @@ min = 22:00, 45 min. Without a location, or in polar day or night, sunrise is
 
 ## M3a: displays, exceptions and shortcuts
 
+**Before testing M3a, back up `config.json`** (its path is given in the M1 section).
+M2 cannot read the v3 file M3a writes after the first change.
+
 Setup: build the M3a app and install it over M2 only after the M2 checks are
 done. Turn Night Shift off and quit f.lux first. The emergency reset is still
 **⌃⌥⌘0**. Items 29 to 37 and 40 need an external display. Fill in the Result
@@ -156,4 +159,10 @@ Result:
 
 **47. Emergency reset fallback.** Bind the emergency reset to a combo another app already holds, then relaunch.
 Expected: ⌃⌥⌘0 still works, and the row shows "Your shortcut is unavailable; using ⌃⌥⌘0".
+Result:
+
+### Config compatibility
+
+**48. Launch with an M2 config, change nothing.** With the M2 `config.json` in place (ideally one with an expired disable or override), launch M3a, change nothing, quit.
+Expected: `config.json` is unchanged (still `"schemaVersion":2`; compare with the backup).
 Result:

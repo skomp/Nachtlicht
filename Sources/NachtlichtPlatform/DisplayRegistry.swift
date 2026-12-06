@@ -45,11 +45,6 @@ public enum DisplayRegistry {
         return keys
     }
 
-    /// The key used for the display: its UUID, else `id-<CGDirectDisplayID>`.
-    public static func key(for id: CGDirectDisplayID) -> DisplayKey {
-        stableKey(for: id) ?? "id-\(id)"
-    }
-
     /// The display that holds the menu bar (the first `NSScreen`), if any.
     public static func menuBarDisplayID() -> CGDirectDisplayID? {
         let number = NSDeviceDescriptionKey("NSScreenNumber")

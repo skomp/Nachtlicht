@@ -51,7 +51,11 @@ struct ShortcutsSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
-            if model.shortcutFailures.contains(action) {
+            if model.shortcutConflicts.contains(action) {
+                Text("Unavailable — used by the emergency reset")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if model.shortcutFailures.contains(action) {
                 Text("Unavailable — another app uses this shortcut")
                     .font(.caption)
                     .foregroundStyle(.red)

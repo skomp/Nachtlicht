@@ -145,6 +145,43 @@ struct AppModelTests {
         #expect(out.applied.last == AppState(config: .defaults).effectiveGains(at: noon, calendar: Self.berlinCal))
     }
 
+    /// M-5: reset restores the config only. The frontmost app and the popover's display are runtime
+    /// state and survive, so an exception app in front still counts after a reset.
+    @Test func resetAllSettingsKeepsRuntimeState() throws {
+        let model = try manualModel(twoDisplays())
+        model.start()
+        model.send(.selectDisplay("B"))
+        model.send(.frontmostAppChanged("com.apple.Safari"))
+        model.resetAllSettings()
+        #expect(model.state.config == .defaults)
+        #expect(model.state.frontmostBundleID == "com.apple.Safari")
+        #expect(model.state.selectedDisplay == "B")
+    }
+
+    /// M-5: a kept selection still falls back when its display is offline.
+    @Test func resetAllSettingsNormalisesKeptSelection() throws {
+        let out = twoDisplays()
+        let model = try manualModel(out)
+        model.start()
+        model.send(.selectDisplay("B"))
+        out.displays.removeLast()
+        model.handle(.displaysChanged)
+        model.resetAllSettings()
+        #expect(model.state.selectedDisplay == "A")
+    }
+
+    /// M-4: an action the emergency reset holds is reported apart from other failures.
+    @Test func shortcutConflictsWithEmergencyAreObservable() throws {
+        let model = try manualModel(twoDisplays())
+        model.shortcutRegistrar = { _ in
+            AppModel.ShortcutRegistration(failed: [.warmer], emergencyFellBack: true, conflictsWithEmergency: [.warmer])
+        }
+        model.registerShortcuts()
+        #expect(model.shortcutFailures == [.warmer])
+        #expect(model.shortcutConflicts == [.warmer])
+        #expect(model.hotKeyRegistered)
+    }
+
     @Test func debouncedSaveFlushes() {
         let store = tempStore()
         let model = AppModel(store: store, output: FakeOutput(), startDisabled: false, animationDuration: 0)
@@ -539,6 +576,46 @@ struct AppModelTests {
         let after = try fileSnapshot(dir)
         #expect(after.data == before.data)
         #expect(after.fileNumber == before.fileNumber)
+    }
+
+    /// I-1: M2 cannot read v3. The frontmost observer reports before `start()` and the reduce clears an
+    /// expired disable and override; launch must still leave the M2 file untouched.
+    @Test func m2FileWithExpiredStateStartsUnchanged() throws {
+        let dir = tempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json = """
+        {"automatic":true,"disabledIndefinitely":false,"disabledUntil":"2026-12-06T20:30:00Z",\
+        "manual":{"brightness":0.81,"deepRed":0.13,"kelvin":2711},\
+        "override":{"adjustment":{"brightness":0.43,"deepRed":0.27,"kelvin":2711},"expiresAt":"2026-12-06T21:00:00Z"},\
+        "overrideExpiry":{"nextProfileChange":{}},"safetyFloor":0.04,"schedule":{"bedtime":{"hour":23,"minute":0},\
+        "day":{"adjustment":{"brightness":1,"deepRed":0,"kelvin":6500},"start":{"sunrise":{"offsetMinutes":0}},"transitionMinutes":60},\
+        "evening":{"adjustment":{"brightness":0.9,"deepRed":0,"kelvin":3400},"start":{"sunset":{"offsetMinutes":0}},"transitionMinutes":60},\
+        "location":{"latitude":52.52,"longitude":13.405},\
+        "morning":{"adjustment":{"brightness":0.9,"deepRed":0,"kelvin":4500},"start":{"wake":{"offsetMinutes":0}},"transitionMinutes":30},\
+        "night":{"adjustment":{"brightness":0.6,"deepRed":0,"kelvin":1900},"start":{"bedtime":{"offsetMinutes":-60}},"transitionMinutes":45},\
+        "wake":{"hour":7,"minute":0}},"schemaVersion":2}
+        """
+        try Data(json.utf8).write(to: dir.appendingPathComponent("config.json"))
+        let before = try fileSnapshot(dir)
+        let now = Date(timeIntervalSince1970: 1_796_598_000.3)  // 2026-12-06 23:00:00.3 UTC, after both expiries
+        let out = FakeOutput()
+        let model = AppModel(
+            store: ConfigStore(directory: dir), output: out, clock: { now }, calendar: Self.berlinCal,
+            startDisabled: false)
+        model.send(.frontmostAppChanged("com.apple.finder"))  // as FrontmostAppObserver does in its init
+        model.start()
+        #expect(model.state.config.override == nil)
+        #expect(model.state.config.disabledUntil == nil)
+        #expect(!model.saveIsPending)
+        let after = try fileSnapshot(dir)
+        #expect(after.data == before.data)
+        #expect(after.fileNumber == before.fileNumber)
+        // The cleared expiry is saved together with the first real change.
+        model.send(.setSafetyFloor(0.07))
+        model.flushPendingSave()
+        let saved = try #require(String(data: Data(contentsOf: dir.appendingPathComponent("config.json")), encoding: .utf8))
+        #expect(!saved.contains("disabledUntil"))
+        #expect(!saved.contains("expiresAt"))
     }
 
     /// M-4: the popover and menu bar icon read "disabled" at the model clock, not the wall clock.

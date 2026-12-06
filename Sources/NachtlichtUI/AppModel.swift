@@ -30,6 +30,8 @@ public final class AppModel {
     public private(set) var shortcutFailures: Set<ShortcutAction> = []
     /// True when the emergency reset runs on the default combo instead of the bound one.
     public private(set) var emergencyFellBack = false
+    /// The subset of `shortcutFailures` whose combo the emergency reset holds. Observable.
+    public private(set) var shortcutConflicts: Set<ShortcutAction> = []
     /// True when the emergency hotkey is registered (false when none was attempted, e.g. in tests).
     public var hotKeyRegistered: Bool { hotKeyAttempted && !shortcutFailures.contains(.emergencyReset) }
 
@@ -37,6 +39,7 @@ public final class AppModel {
     struct ShortcutRegistration: Equatable {
         var failed: Set<ShortcutAction>
         var emergencyFellBack: Bool
+        var conflictsWithEmergency: Set<ShortcutAction> = []
     }
 
     /// Registers the given bindings (replacing all earlier ones). `makeLive` sets it; nil in tests.
@@ -249,8 +252,11 @@ public final class AppModel {
         let failed = shortcutsSuspended
             ? shortcutFailures.subtracting([.emergencyReset]).union(result.failed.intersection([.emergencyReset]))
             : result.failed
+        // While suspended only the reset is attempted, and it never conflicts with itself: keep the rest.
+        let conflicts = shortcutsSuspended ? shortcutConflicts : result.conflictsWithEmergency
         if !hotKeyAttempted { hotKeyAttempted = true }
         if shortcutFailures != failed { shortcutFailures = failed }
+        if shortcutConflicts != conflicts { shortcutConflicts = conflicts }
         if emergencyFellBack != result.emergencyFellBack { emergencyFellBack = result.emergencyFellBack }
     }
 
@@ -284,10 +290,13 @@ public final class AppModel {
         if case .wake = event { scheduleWakeReapply() }
     }
 
-    /// Restores default settings and applies them.
+    /// Restores default settings and applies them. The runtime state (frontmost app, selected display)
+    /// is kept: it describes the machine, not the settings.
     public func resetAllSettings() {
         let shortcutsBefore = state.config.shortcuts
-        state = AppState(config: .defaults)
+        state = AppState(
+            config: .defaults, frontmostBundleID: state.frontmostBundleID, selectedDisplay: state.selectedDisplay)
+        normalizeSelection()
         if state.config.shortcuts != shortcutsBefore { registerShortcuts() }
         applyAndSchedule(now: clock(), mode: .immediate)
         flushPendingSave(force: true)
@@ -314,7 +323,9 @@ public final class AppModel {
         // The registrar owns the centre for the app's lifetime; the centre holds the model weakly.
         model.shortcutRegistrar = { bindings in
             center.register(bindings)  // the emergency reset first
-            return ShortcutRegistration(failed: center.failed, emergencyFellBack: center.emergencyFellBack)
+            return ShortcutRegistration(
+                failed: center.failed, emergencyFellBack: center.emergencyFellBack,
+                conflictsWithEmergency: center.conflictsWithEmergency)
         }
         model.registerShortcuts()
         Lifecycle.installTerminationRestore(output) { [weak model] in model?.flushPendingSave() }
@@ -520,7 +531,11 @@ public final class AppModel {
         }
     }
 
+    /// Never before `start()`: the frontmost observer reports inside its init, and a reduce that clears an
+    /// expired disable or override must not rewrite an M2 file as v3 at launch (I-1). The change stays in
+    /// memory and is saved with the first change after start.
     private func scheduleSave() {
+        guard started else { return }
         pendingSave?.cancel()
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.flushPendingSave(force: true) }

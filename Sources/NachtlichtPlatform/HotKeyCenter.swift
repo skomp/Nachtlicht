@@ -16,6 +16,8 @@ public final class HotKeyCenter {
 
     /// Actions whose registration failed (for example the key is taken) in the last `register`.
     public private(set) var failed: Set<ShortcutAction> = []
+    /// The subset of `failed` whose combo the emergency reset holds (for example its ⌃⌥⌘0 fallback).
+    public private(set) var conflictsWithEmergency: Set<ShortcutAction> = []
     private var refs: [(ref: EventHotKeyRef, id: UInt32)] = []
     private let handler: @MainActor (ShortcutAction) -> Void
 
@@ -38,12 +40,30 @@ public final class HotKeyCenter {
         unregisterAll()
         let plan = HotKeyPlan.make(bindings)
         failed = plan.preFailed
+        conflictsWithEmergency = plan.conflictsWithEmergency
         emergencyFellBack = plan.emergencyFellBack
+        Self.installEventHandlerIfNeeded()  // retries a failed install
+        guard Self.handlerInstalled else {
+            // Hotkeys would register but never be delivered: report every one as unavailable.
+            log.error("No hotkey event handler; every shortcut is unavailable")
+            failed = Set(bindings.keys).union([.emergencyReset])
+            return
+        }
+        var resetCombo: KeyCombo?
         for (action, combo) in plan.attempts {
-            if tryRegister(action, combo) { continue }
+            if combo == resetCombo {  // the reset took this combo in its Carbon-level fallback
+                failed.insert(action)
+                conflictsWithEmergency.insert(action)
+                continue
+            }
+            if tryRegister(action, combo) {
+                if action == .emergencyReset { resetCombo = combo }
+                continue
+            }
             if action == .emergencyReset, let retry = plan.retryCombo, retry != combo,
                 tryRegister(action, retry)
             {
+                resetCombo = retry
                 emergencyFellBack = true
                 continue
             }
@@ -131,6 +151,8 @@ struct HotKeyPlan {
     var attempts: [(action: ShortcutAction, combo: KeyCombo)] = []
     /// Actions rejected before reaching Carbon: weak modifiers or a combo already in use.
     var preFailed: Set<ShortcutAction> = []
+    /// The subset of `preFailed` rejected because the emergency reset uses the combo.
+    var conflictsWithEmergency: Set<ShortcutAction> = []
     /// Set when the reset already uses the default because the bound combo was missing or unusable.
     var emergencyFellBack = false
     /// The default reset combo to retry once if the first reset registration fails at Carbon.
@@ -157,6 +179,7 @@ struct HotKeyPlan {
             guard let combo = bindings[action] else { continue }
             if !isUsable(combo) || !used.insert(combo).inserted {
                 plan.preFailed.insert(action)
+                if combo == reset { plan.conflictsWithEmergency.insert(action) }
                 continue
             }
             plan.attempts.append((action, combo))

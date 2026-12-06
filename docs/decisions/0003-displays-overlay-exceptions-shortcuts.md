@@ -31,6 +31,13 @@ The overlay cannot dim below 15% of white and cannot remove blue; it is a weaker
 - Overlay when the choice is Overlay. Gamma when the display can be driven by gamma and the choice is Automatic or Gamma. A display that gamma cannot drive uses the overlay even when Gamma table is chosen, because gamma would do nothing there.
 - A display routed to the overlay gets identity gains in the gamma plan, so the two never both tint it.
 
+### A failed gamma set is retried, not routed to the overlay
+- Deviation from the design spec §6.3, which chooses the overlay automatically on "capacity 0 or a set error". M3a routes automatically only on capacity 0 or an unusable base table. When `CGSetDisplayTransferByTable` fails, the failure is logged, the display's last applied gains are forgotten, and the next apply writes again.
+- Why: a set error is often transient (sleep, reconfiguration). Switching renderers on one would flip the display between gamma and overlay, and it would need state that outlives a reload. It also cannot detect the case that matters most, the M5 Pro/Max bug, where the set succeeds and shows nothing.
+- It fails safe: a failed set changes nothing on screen, so the display stays untinted (never darker than intended). The safety floor is not at risk.
+- The manual choice covers it: when a display does not warm, the user picks Overlay for it in Settings → Displays.
+- Known gap (review M-3): when a display moves from gamma to the overlay and the identity write for it fails while other displays stay tinted, the old tint stays under the overlay until the next apply retries the write. A guard needs `apply` to report per-display success, a protocol change, so it is deferred.
+
 ## Priority
 Highest first:
 1. Disabled: every display is neutral.
@@ -50,7 +57,8 @@ An exception matches the frontmost app by exact bundle ID.
 ## Hotkeys
 - Registration unregisters everything, then registers the emergency reset first and the rest in `ShortcutAction` order. A failure of one does not stop the others.
 - The emergency reset cannot be unbound. If its binding is missing, has no usable modifier or fails to register, it falls back once to the default ⌃⌥⌘0 (Ruling M3-7). It counts as failed only if the default also fails. Settings shows "Your shortcut is unavailable; using ⌃⌥⌘0" for the fallback.
-- `HotKeyCenter` rejects a combo without ⌃, ⌥ or ⌘, and a combo another action already holds. A rejected action shows "Unavailable". A combo that another app holds fails at Carbon and shows the same.
+- `HotKeyCenter` rejects a combo without ⌃, ⌥ or ⌘, and a combo another action already holds. A rejected action shows "Unavailable". A combo that another app holds fails at Carbon and shows the same. An action whose combo the emergency reset holds (for example its ⌃⌥⌘0 fallback) shows "Unavailable — used by the emergency reset" instead.
+- If the Carbon event handler cannot be installed, hotkeys would register but never fire. Every action is then reported as failed and logged, so the popover shows "Emergency shortcut unavailable".
 - The recorder is stricter (Ruling M3-13). It rejects a combo without ⌃, ⌥ or ⌘, a combo with ⌘ but no ⌃ or ⌥ (⌘ or ⌘⇧ alone would take shortcuts such as ⌘W and ⌘Q), and a combo bound to another action. The cost is that ⌘-only global hotkeys cannot be bound.
 - While a recorder records, all hotkeys except the emergency reset are suspended, so a combo bound to another action reaches the recorder. Recording ends, and the hotkeys return, when the key is accepted, on Esc, when Clear is pressed, when the tab disappears, when the Settings window resigns key or the app resigns active (opening the popover does this).
 - Defaults, all with ⌃⌥⌘: 0 emergency reset, P enable or disable, ← warmer, → cooler, ↑ brighter, ↓ dimmer, D toggle deep red.
