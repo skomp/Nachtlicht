@@ -32,3 +32,9 @@ Measured on the owner's MacBook Air M5 (Mac17,4, macOS 27.2), with the owner at 
 - Entering and leaving the mode fades the backlight over about 1 s, done by the app.
 - Detecting changes needs polling (no change notification was looked for). Poll only while the mode is on.
 - Still unverified: whether the panel uses PWM at all, and how large automatic changes behave in a big lighting change.
+
+## Ambient light sensor (read-only probe, same day)
+
+- `IOHIDEventSystemClientCreate`, matched with `PrimaryUsagePage` 0xFF00 and `PrimaryUsage` 4, finds one service. All symbols come from `IOKit` through `dlsym`.
+- `IOHIDServiceClientCopyEvent(service, 12, 0, 0)` returns the event. `IOHIDEventGetFloatValue(event, 12 << 16)` gives the lux value.
+- Readings: 8–9 lux in the owner's dark room at night. One read costs about 0.27 ms. The binary ran unsandboxed; the Extended build is unsandboxed by design.
