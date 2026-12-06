@@ -230,3 +230,77 @@ Result:
 **63. Launch with the lid closed.** With an external display attached and the lid closed, launch the Extended build. Open Settings > Ambient & Backlight, then open the lid.
 Expected: the flicker reduction section is there. After the lid opens, turning the mode on fades the backlight to the fixed level, and turning it off returns your own level.
 Result:
+
+## M4: hardening and distribution
+
+**64. `migrate-config.sh`.** Back up `~/Library/Containers/local.nachtlicht.app/` first. Launch the new standard build once, quit it, then run `scripts/migrate-config.sh --dry-run` and then `scripts/migrate-config.sh`. Launch it again.
+Expected: the dry run changes nothing and lists what it would copy. After the real run the old settings are present in the new container, the old container is untouched, and Extended's `~/Library/Application Support/Nachtlicht/` is unchanged.
+Result:
+
+**65. Performance run: standard idle.** Run `scripts/measure.sh` for the "Standard idle" row of `docs/performance.md`.
+Expected: the row meets the pass limits (CPU below 0.5 %, wake-ups below 1 per second, memory below 100 MB) and is recorded in `docs/performance.md`.
+Result:
+
+**66. Performance run: Extended idle.** Run `scripts/measure.sh` for the "Extended idle" row.
+Expected: the row meets the pass limits and is recorded.
+Result:
+
+**67. Performance run: Extended, ambient on.** Run `scripts/measure.sh` for the "Extended, ambient on" row.
+Expected: the row meets the pass limits and is recorded.
+Result:
+
+**68. Performance run: Extended, pinned.** Run `scripts/measure.sh` for the "Extended, pinned" row, with auto-brightness off.
+Expected: the row meets the pass limits and is recorded.
+Result:
+
+**69. Force quit and `kill -9`.** With a warm tint on, force quit Nachtlicht from Activity Monitor. Repeat with `kill -9` on the Extended app while the backlight is pinned, then launch it again.
+Expected: after each, the screen is usable (colours restored by macOS). After the Extended `kill -9`, the earlier backlight level returns at the next launch.
+Result:
+
+**70. Corrupted config.** Quit Nachtlicht, replace `config.json` with text that is not JSON, and launch it.
+Expected: the popover shows the recovery notice and defaults are used. Dismiss hides the notice, and it does not return until the next unusable config.
+Result:
+
+**71. VoiceOver and keyboard.** With VoiceOver on, walk through the popover and then each Settings tab. Then repeat using only the keyboard.
+Expected: every control is announced with a label and, where it has one, its value. Everything can be reached and operated from the keyboard. See `docs/accessibility.md`.
+Result:
+
+**72. M1 and M2 compatibility, standard and Extended.** In both builds on a laptop, check tint, schedule, emergency reset (⌃⌥⌘0), and in Extended the light sensor and backlight pinning.
+Expected: they work as in M1 and M2.
+Result:
+
+**73. Flicker section on a desktop.** On a Mac without a built-in display, open Settings > Ambient & Backlight in the Extended build.
+Expected: the flicker reduction section is hidden. Ambient settings are unaffected.
+Result:
+
+**74. Flicker section in clamshell mode.** On a MacBook with an external display and the lid closed, open Settings > Ambient & Backlight in the Extended build.
+Expected: the flicker reduction section is present.
+Result:
+
+**75. First release: CI.** Push the signed-release branch and watch the CI workflow on the self-hosted runner (`docs/ci.md`).
+Expected: the CI workflow passes.
+Result:
+
+**76. First release: draft.** Run the release procedure in `docs/ci.md`.
+Expected: the release workflow produces a draft with `Nachtlicht-Extended-<version>.pkg` and its `.sha256`, and the notes point to the Install section of the README.
+Result:
+
+**77. First release: install on a second Mac.** Download the `.pkg` on a second Mac and open it.
+Expected: it opens without a Gatekeeper warning and installs into `/Applications`.
+Result:
+
+**78. First release: install over a running copy.** With Extended running and the backlight pinned, install the `.pkg` over it.
+Expected: the backlight is restored, the app is replaced, and the install succeeds. If it fails, `/var/log/install.log` holds the reason (the installer window shows only a generic failure).
+Result:
+
+**79. First release: hardened runtime.** Launch the installed app and use ambient light and flicker reduction.
+Expected: both still work under the hardened runtime, which confirms the `dlopen` assumption.
+Result:
+
+**80. First release: notarisation.** Run `spctl --assess --type execute -vv "/Applications/Nachtlicht Extended.app"`.
+Expected: the output says `accepted` and `source=Notarized Developer ID`.
+Result:
+
+**81. Remove the runner.** Before the repository goes public, remove the self-hosted runner (`docs/ci.md`).
+Expected: the runner no longer appears in the repository's runner list.
+Result:

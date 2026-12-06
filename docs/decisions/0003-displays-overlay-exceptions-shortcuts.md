@@ -36,7 +36,7 @@ The overlay cannot dim below 15% of white and cannot remove blue; it is a weaker
 - Why: a set error is often transient (sleep, reconfiguration). Switching renderers on one would flip the display between gamma and overlay, and it would need state that outlives a reload. It also cannot detect the case that matters most, the M5 Pro/Max bug, where the set succeeds and shows nothing.
 - It fails safe: a failed set changes nothing on screen, so the display stays untinted (never darker than intended). The safety floor is not at risk.
 - The manual choice covers it: when a display does not warm, the user picks Overlay for it in Settings → Displays.
-- Known gap (review M-3): when a display moves from gamma to the overlay and the identity write for it fails while other displays stay tinted, the old tint stays under the overlay until the next apply retries the write. A guard needs `apply` to report per-display success, a protocol change, so it is deferred.
+- Known gap (review M-3): when a display moves from gamma to the overlay and the identity write for it fails while other displays stay tinted, the old tint stays under the overlay until the next apply retries the write. A guard needs `apply` to report per-display success, a protocol change, so it is not cheap. M4 (Ruling P7) keeps the gap documented and does not fix it. The emergency reset clears it, and the README lists it under known limitations.
 
 ## Priority
 Highest first:

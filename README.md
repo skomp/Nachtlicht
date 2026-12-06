@@ -7,6 +7,56 @@ unreadable.
 
 Requires macOS 26 and Swift 6.2.
 
+## Install
+
+Nachtlicht Extended is the build with ambient light and flicker reduction. It
+uses private macOS interfaces, measured only on a MacBook Air M5. It supports
+Apple Silicon and macOS 26 or later.
+
+1. Download `Nachtlicht-Extended-<version>.pkg` from GitHub Releases. The
+   `.sha256` file is next to it.
+2. Optional: check the download in the folder that holds both files:
+   `shasum -a 256 -c Nachtlicht-Extended-<version>.pkg.sha256`
+3. Open the `.pkg` and follow the steps. It installs
+   `/Applications/Nachtlicht Extended.app`.
+4. Start Nachtlicht Extended from Applications. A menu bar icon appears.
+
+If Nachtlicht Extended is running, the installer quits it first, which
+restores the backlight and colours. If it cannot quit within 10 s, the install
+fails. The installer window shows only a generic failure; the reason is in
+`/var/log/install.log`. Quit the app and install again.
+
+The standard (sandboxed) build is source-only for now; see "Build and install".
+
+If you ran an earlier test build of the standard app, run
+`scripts/migrate-config.sh` to copy its settings from the old container
+(`local.nachtlicht.app`) to the new one (`io.github.skomp.nachtlicht`). Start
+the new Nachtlicht once first. Try `--dry-run` to see what it would do.
+Terminal may need permission to access other apps' data. Extended settings
+did not move and need no migration.
+
+## Uninstall
+
+1. Quit Nachtlicht from its menu.
+2. Delete `/Applications/Nachtlicht Extended.app`.
+3. Delete `~/Library/Application Support/Nachtlicht/` (the standard build:
+   `~/Library/Containers/io.github.skomp.nachtlicht/`).
+4. Optional, to clear the installer record:
+   `pkgutil --forget io.github.skomp.nachtlicht.extended.pkg`
+
+## Recovering a dark screen
+
+Try these in order:
+
+1. Press ⌃⌥⌘0, the emergency reset (see below).
+2. Hold Shift while launching Nachtlicht. It starts disabled.
+3. Quit Nachtlicht, then delete or rename `config.json` (path under
+   "Settings"). It starts with defaults.
+4. Force quit Nachtlicht. macOS restores the display.
+
+After a config that could not be read, the popover shows a notice. Press
+Dismiss to hide it.
+
 ## Build and install
 
 ```sh
@@ -122,7 +172,7 @@ Extended build. The standard build has no "Ambient & Backlight" tab.
 - Ambient light: the screen dims in a dark room. Settings > Ambient & Backlight
   sets the dark-room and bright-room brightness and the sensitivity (the lux at
   which full brightness is reached, 50 to 1000). The sensor is read every
-  1.5 s, only while this is on. The change is slow and gentle, and the safety
+  1.5 s, only while this is on and the displays are awake. The change is slow and gentle, and the safety
   floor still applies.
 - Flicker reduction: Nachtlicht holds the built-in display's backlight at a
   fixed level (10 % to 100 %) and dims through the colour tables instead. Pick a
@@ -137,8 +187,13 @@ Extended build. The standard build has no "Ambient & Backlight" tab.
   floor limits the compensation, so the held screen can look a little brighter
   than before.
 - Turn auto-brightness off while the backlight is held. The system drifts the
-  level by a few percent and Nachtlicht puts it back only after it settles, so
-  a large drift is visible for a few seconds.
+  level by a few percent. During a slow drift each notification moves the
+  level by less than the 0.002 tolerance, so Nachtlicht's settle window closes
+  about every 0.5 s and it puts the level back repeatedly while the drift goes
+  on, not only once it settles. What stays visible is the step of up to 0.5 s
+  between re-pins.
+- The flicker reduction section appears only on Macs with a built-in display
+  panel. A MacBook in clamshell mode keeps it.
 - Watching pauses while the Mac or display sleeps and resumes about 2 s after
   wake. If the built-in panel level cannot be read (lid closed with an external
   display), your saved level is kept and restored when it can be read again.
@@ -153,9 +208,9 @@ If the app crashes or is force-quit, macOS restores the display by itself.
 ### Settings
 
 Sandboxed standard build:
-`~/Library/Containers/local.nachtlicht.app/Data/Library/Application Support/Nachtlicht/config.json`
+`~/Library/Containers/io.github.skomp.nachtlicht/Data/Library/Application Support/Nachtlicht/config.json`
 
-Unsandboxed: `~/Library/Application Support/Nachtlicht/config.json`
+Unsandboxed (Extended): `~/Library/Application Support/Nachtlicht/config.json`
 
 A corrupt or newer-schema file is copied to `config.json.corrupt` and defaults
 are used; the next save overwrites `config.json`.
@@ -167,6 +222,19 @@ the display's colour and will fight with it.
 
 ## Known limitations
 
-- Ad-hoc signed only; the bundle ID prefix `local.nachtlicht` is temporary.
+- The standard build is ad-hoc signed and source-only; only the Extended
+  installer is signed and notarised.
+- Overlay tint gap: if a display switches from gamma to the overlay and
+  clearing its old tint fails, the old tint stays under the overlay until the
+  next apply. The emergency reset clears it.
+- Flicker reduction and ambient light rely on private interfaces measured on
+  one Mac; they may not work on others or after a macOS update.
+
+Performance results are in `docs/performance.md`, accessibility notes in
+`docs/accessibility.md`, and CI and release steps in `docs/ci.md`.
+
+## Licence
+
+MIT — see LICENSE.
 
 See `docs/manual-verification.md` for the on-device checklist.
