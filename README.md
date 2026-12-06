@@ -7,6 +7,13 @@ unreadable.
 
 Requires macOS 26 and Swift 6.2.
 
+<p align="center">
+  <img src="docs/images/popover.png" width="286" alt="The Nachtlicht popover: Automatic on, the Night profile with temperature, brightness and deep red sliders, and Disable, Settings and Quit buttons">
+</p>
+
+Screenshots never show the tint: macOS applies the colour after it captures
+the screen.
+
 ## Install
 
 Nachtlicht Extended is the build with ambient light and flicker reduction. It
@@ -107,6 +114,11 @@ the next profile's start (for example Morning in summer, when sunrise comes
 before wake time); Settings then shows "Skipped today (…)". The rules are in
 `docs/decisions/0002-schedule-semantics.md`.
 
+<p align="center">
+  <img src="docs/images/settings-schedule.png" width="400" alt="Settings, Schedule tab: today's schedule as a coloured bar with a line for now, bedtime and wake time, and the Morning profile">
+  <img src="docs/images/schedule-profile.png" width="400" alt="The Evening profile: starts at sunset, a 60 minute transition, temperature, brightness and deep red sliders">
+</p>
+
 ### Manual overrides
 
 While Automatic is on, moving a slider creates a manual override ("Manual
@@ -175,6 +187,10 @@ app already uses a combo, the row says "Unavailable".
 
 These features use private macOS interfaces, so they exist only in the
 Extended build. The standard build has no "Ambient & Backlight" tab.
+
+<p align="center">
+  <img src="docs/images/settings-ambient.png" width="480" alt="Settings, Ambient &amp; Backlight tab: room light adaptation with dark-room, bright-room and sensitivity sliders, and flicker reduction with a fixed backlight level">
+</p>
 
 - Ambient light: the screen dims in a dark room. Settings > Ambient & Backlight
   sets the dark-room and bright-room brightness and the sensitivity (the lux at

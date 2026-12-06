@@ -52,14 +52,16 @@ struct ScheduleStripView: View {
                 ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
                     let instant = calendar.date(byAdding: .hour, value: hour, to: dayStart) ?? dayStart
                     let x = geo.size.width * min(instant.timeIntervalSince(dayStart) / length, 1)
+                    // A GeometryReader ignores alignment guides, so each label gets a fixed-width
+                    // box anchored at its hour: 00 by its left edge, 24 by its right, the rest centred.
+                    let box: CGFloat = 28
+                    let anchor: CGFloat = hour == 0 ? 0 : hour == 24 ? 1 : 0.5
                     Text(String(format: "%02d", hour))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .fixedSize()
-                        .alignmentGuide(.leading) { d in
-                            hour == 0 ? 0 : hour == 24 ? d.width : d.width / 2
-                        }
-                        .offset(x: x)
+                        .frame(width: box, alignment: hour == 0 ? .leading : hour == 24 ? .trailing : .center)
+                        .offset(x: x - box * anchor)
                 }
             }
             .frame(height: 12)
