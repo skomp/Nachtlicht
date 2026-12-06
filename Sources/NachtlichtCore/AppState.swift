@@ -200,7 +200,7 @@ public struct AppState: Equatable, Sendable {
             config.flicker.enabled = on
         case .setFlickerLevel(let l):
             guard l.isFinite else { return }
-            config.flicker.backlightLevel = min(max(l, 0.1), 1)
+            config.flicker.backlightLevel = min(max(l, FlickerSettings.levelRange.lowerBound), FlickerSettings.levelRange.upperBound)
         case .backlightRestoreLevel(let l):
             if let l, !l.isFinite { return }
             config.flicker.restoreLevel = l.map { min(max($0, 0), 1) }

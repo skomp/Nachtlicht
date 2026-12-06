@@ -2,10 +2,12 @@ import AppKit
 import Foundation
 
 public enum SystemEvent: Sendable {
+    /// The machine or the displays go to sleep.
+    case sleep
     case wake, sessionActive, displaysChanged, clockChanged
 }
 
-/// Observes wake, session, display and clock notifications and forwards them as `SystemEvent`s.
+/// Observes sleep, wake, session, display and clock notifications and forwards them as `SystemEvent`s.
 /// The caller must retain it; deinit removes the observers.
 @MainActor
 public final class SystemEvents {
@@ -14,6 +16,8 @@ public final class SystemEvents {
     public init(handler: @escaping @MainActor (SystemEvent) -> Void) {
         let workspace = NSWorkspace.shared.notificationCenter
         let defaults = NotificationCenter.default
+        observe(workspace, NSWorkspace.willSleepNotification, .sleep, handler)
+        observe(workspace, NSWorkspace.screensDidSleepNotification, .sleep, handler)
         observe(workspace, NSWorkspace.didWakeNotification, .wake, handler)
         observe(workspace, NSWorkspace.screensDidWakeNotification, .wake, handler)
         observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification, .sessionActive, handler)

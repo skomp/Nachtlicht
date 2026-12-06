@@ -235,6 +235,26 @@ extension AppModel {
         backlightFadeTimer = nil
     }
 
+    /// Ruling R5: the machine or the displays sleep. Watching stops (with its timers); the pin state,
+    /// the compensation and restoreLevel stay as they are. A running fade still finishes.
+    func pauseBacklightForSleep() {
+        guard backlight != nil else { return }
+        backlightAsleep = true
+        stopWatchingBacklight()
+    }
+
+    /// Ruling R5, at the delayed re-apply after wake: a fresh pinner on the pinned level, one set to it,
+    /// and watching again. Does nothing if the pin ended meanwhile, or without an earlier sleep.
+    func resumeBacklightAfterSleep() {
+        guard backlightAsleep else { return }
+        backlightAsleep = false
+        guard case .pinned = pinPhase, !isExiting, let backlight else { return }
+        let level = pinner.target
+        pinner = BacklightPinner(target: level)
+        backlight.setLevel(level)
+        startWatchingBacklight()
+    }
+
     /// The emergency reset, quit, Shift at launch and a leftover level: one set back to the user's level,
     /// no fade; the compensation is cleared. Callers apply the gains. Safe in any phase.
     func endPinImmediately() {
@@ -253,7 +273,7 @@ extension AppModel {
     }
 
     private func startWatchingBacklight() {
-        guard let backlight else { return }
+        guard let backlight, !backlightAsleep else { return }  // resumed after wake
         if backlight.startObservingChanges({ [weak self] in self?.backlightNotified() }) {
             observingBacklight = true
         } else {
@@ -293,7 +313,7 @@ extension AppModel {
 
     /// Reads the level and feeds it to the pinner: re-pins drift, adopts a key press.
     func backlightTick(now: Date) {
-        guard case .pinned = pinPhase, let backlight else { return }
+        guard case .pinned = pinPhase, !backlightAsleep, let backlight else { return }
         switch pinner.observe(level: backlight.level(), at: now) {
         case .none: break
         case .set(let level): backlight.setLevel(level)

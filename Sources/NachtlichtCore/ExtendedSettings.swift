@@ -54,6 +54,8 @@ public struct AmbientSettings: Codable, Equatable, Sendable {
 /// Flicker-reduction mode: the built-in backlight is pinned to a fixed level.
 public struct FlickerSettings: Codable, Equatable, Sendable {
     public static let defaultBacklightLevel = 0.8
+    /// The range of the pinned level. A settled level outside it is never adopted from the panel.
+    public static let levelRange: ClosedRange<Double> = 0.1...1
 
     public var enabled: Bool
     /// The pinned level. Clamped to 0.1...1.
@@ -72,7 +74,7 @@ public struct FlickerSettings: Codable, Equatable, Sendable {
 
     public func normalized() -> FlickerSettings {
         var s = self
-        s.backlightLevel = clampFinite(backlightLevel, 0.1...1, default: Self.defaultBacklightLevel)
+        s.backlightLevel = clampFinite(backlightLevel, Self.levelRange, default: Self.defaultBacklightLevel)
         if let r = restoreLevel { s.restoreLevel = r.isFinite ? min(max(r, 0), 1) : nil }
         return s
     }

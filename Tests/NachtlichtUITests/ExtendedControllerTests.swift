@@ -575,6 +575,71 @@ struct ExtendedControllerTests {
         #expect(r.model.state.backlightCompensation?.factor == 1)
     }
 
+    @Test func levelBelowRangeIsRepinnedNotAdopted() throws {
+        let r = try pinnedRig()
+        let b = r.backlight!
+        let before = b.sets.count
+        b.simulate(0.0625)  // the lowest key step, below FlickerSettings.levelRange
+        r.scheduler.advance(by: BacklightPinner.settleTime + 0.06)
+        #expect(Array(b.sets.dropFirst(before)) == [0.85])
+        #expect(r.model.state.config.flicker.backlightLevel == 0.85)
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        #expect(r.store.load().config.flicker.backlightLevel == 0.85)
+    }
+
+    // MARK: Sleep
+
+    @Test func sleepPausesWatchingAndWakeRepins() throws {
+        let r = try pinnedRig(notifies: true)
+        let b = r.backlight!
+        let before = b.sets.count
+        r.model.handle(.sleep)
+        #expect(!b.observing)
+        #expect(r.scheduler.active.isEmpty)
+        #expect(r.model.pinActive)  // pin state untouched
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+        b.current = 0  // the panel during sleep
+        r.model.backlightTick(now: r.clock.value)  // a stray notification of level 0
+        r.scheduler.advance(by: 5)
+        #expect(b.sets.count == before)
+        #expect(r.model.state.config.flicker.backlightLevel == 0.85)
+        #expect(abs((r.model.state.backlightCompensation?.factor ?? 0) - 0.577 / 0.85) < 1e-9)
+        r.model.handle(.wake)
+        #expect(b.sets.count == before)  // not during the system's own wake glide
+        r.model.performWakeReapply()
+        #expect(Array(b.sets.dropFirst(before)) == [0.85])
+        #expect(b.observing)
+        r.model.handle(.wake)  // didWake and screensDidWake both arrive
+        r.model.performWakeReapply()
+        #expect(Array(b.sets.dropFirst(before)) == [0.85])
+        // Watching works again: drift is re-pinned.
+        b.simulate(0.853)
+        r.scheduler.advance(by: BacklightPinner.settleTime + 0.06)
+        #expect(Array(b.sets.dropFirst(before)) == [0.85, 0.85])
+        #expect(r.model.state.config.flicker.restoreLevel == 0.577)
+    }
+
+    @Test func sleepPausesPollingToo() throws {
+        let r = try pinnedRig(notifies: false)
+        r.model.handle(.sleep)
+        #expect(r.scheduler.active.isEmpty)
+        r.model.handle(.wake)
+        r.model.performWakeReapply()
+        #expect(r.scheduler.activeRepeating.count == 1)
+    }
+
+    @Test func wakeWhenPinNoLongerHoldsFadesBack() throws {
+        let r = try pinnedRig()
+        r.model.handle(.sleep)
+        r.model.send(.setFlickerEnabled(false))  // e.g. a timed change while asleep
+        r.scheduler.advance(by: 1.1)
+        #expect(r.backlight?.current == 0.577)
+        r.model.handle(.wake)
+        r.model.performWakeReapply()
+        #expect(!r.backlight!.observing)
+        #expect(!r.model.pinActive)
+    }
+
     // MARK: Launch
 
     @Test func launchWithLeftoverRestoreLevelRestoresIt() throws {

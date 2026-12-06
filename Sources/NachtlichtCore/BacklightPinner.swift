@@ -54,7 +54,8 @@ public struct BacklightPinner: Sendable {
         }
         guard date.timeIntervalSince(w.lastMove) >= Self.settleTime else { return .none }
         window = nil
-        if w.maxStep >= Self.keyThreshold {
+        // A level outside the setting's range (e.g. 0 around display sleep) is never adopted.
+        if w.maxStep >= Self.keyThreshold, FlickerSettings.levelRange.contains(level) {
             target = level
             return .adopt(level)
         }

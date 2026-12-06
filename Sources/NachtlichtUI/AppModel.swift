@@ -103,6 +103,8 @@ public final class AppModel {
     @ObservationIgnored var backlightPollTimer: (any ScheduledTimer)?
     /// True while `startObservingChanges` is in force.
     @ObservationIgnored var observingBacklight = false
+    /// True from a sleep event until the delayed re-apply after wake: the backlight is not watched.
+    @ObservationIgnored var backlightAsleep = false
     /// Set by `prepareForExit`: nothing pins again while the process ends.
     @ObservationIgnored var isExiting = false
 
@@ -325,6 +327,9 @@ public final class AppModel {
     /// Idempotent: repeated events re-arm the same single timer and keep at most one wake re-apply.
     public func handle(_ event: SystemEvent) {
         switch event {
+        case .sleep:
+            pauseBacklightForSleep()  // nothing else: the gains stay as they are
+            return
         case .displaysChanged:
             output.reloadDisplays()
             refreshOnlineDisplays()
@@ -474,6 +479,7 @@ public final class AppModel {
         wakeReapply = nil
         output.invalidate()
         reevaluateNow(mode: .followAnimation)
+        resumeBacklightAfterSleep()  // after the system's own wake glide, which overrides a set
     }
 
     private func applyAndSchedule(now: Date, mode: ApplyMode) {

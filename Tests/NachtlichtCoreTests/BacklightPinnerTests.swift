@@ -31,6 +31,20 @@ import Foundation
         #expect(p.target == 0.6875)
     }
 
+    /// Ruling R5: a settled level outside FlickerSettings.levelRange is never adopted (e.g. 0 around
+    /// display sleep); it is re-pinned.
+    @Test func levelOutsideRangeIsRepinnedNotAdopted() {
+        var p = BacklightPinner(target: 0.85)
+        #expect(p.observe(level: 0, at: at(0)) == .none)
+        #expect(p.observe(level: 0, at: at(0.55)) == .set(0.85))
+        #expect(p.target == 0.85)
+        var q = BacklightPinner(target: 0.37)
+        #expect(q.observe(level: 0.0625, at: at(0)) == .none)
+        #expect(q.observe(level: 0.0625, at: at(0.55)) == .set(0.37))
+        #expect(q.target == 0.37)
+        #expect(FlickerSettings.levelRange == 0.1...1)
+    }
+
     @Test func secondKeyPressDuringSettleRestartsWindow() {
         var p = BacklightPinner(target: 0.85)
         #expect(p.observe(level: 0.7875, at: at(0)) == .none)
