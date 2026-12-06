@@ -39,7 +39,7 @@ it in). Never put a secret in a file inside the repository.
 | `DEVELOPER_ID_CERT_PASSWORD` | the password you set when exporting the `.p12` |
 | `DEVELOPER_ID_IDENTITY` | full name of the Application certificate, e.g. `Developer ID Application: Name (TEAMID)` |
 | `DEVELOPER_ID_INSTALLER_IDENTITY` | full name of the Installer certificate, e.g. `Developer ID Installer: Name (TEAMID)` |
-| `NOTARY_KEY_P8` | contents of the App Store Connect API key file (`AuthKey_XXXX.p8`) |
+| `NOTARY_KEY_P8` | base64 of the App Store Connect API key file (`AuthKey_XXXX.p8`) |
 | `NOTARY_KEY_ID` | the key ID of that API key |
 | `NOTARY_ISSUER_ID` | the issuer ID shown on the App Store Connect keys page |
 
@@ -62,7 +62,7 @@ create a key. The **Developer** role is enough for notarization. Download the
 `.p8` once (it cannot be fetched again), note the key ID and issuer ID, then:
 
 ```
-gh secret set NOTARY_KEY_P8 < AuthKey_XXXX.p8
+base64 -i AuthKey_XXXX.p8 | gh secret set NOTARY_KEY_P8
 gh secret set NOTARY_KEY_ID
 gh secret set NOTARY_ISSUER_ID
 ```

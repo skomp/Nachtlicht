@@ -121,7 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          printf '%s' "$NOTARY_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          printf '%s' "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           pkg=$(bash scripts/build-pkg.sh "build/Nachtlicht Extended.app" "$VERSION" \
             --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --out "$RUNNER_TEMP/dist" | tail -n 1)
           NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8" bash scripts/notarize.sh "$pkg"

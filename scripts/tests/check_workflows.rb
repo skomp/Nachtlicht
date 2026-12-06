@@ -13,7 +13,7 @@ def check(ok, msg)
   @errors << msg unless ok
 end
 
-files = Dir.glob(".github/workflows/*.yml").sort
+files = Dir.glob(".github/workflows/*").select { |f| File.file?(f) }.sort
 check(files.map { |f| File.basename(f) } == %w[ci.yml release.yml],
       "expected exactly ci.yml and release.yml, got #{files.inspect}")
 
@@ -66,6 +66,8 @@ files.each do |f|
     cleanup = steps.last || {}
     check(cleanup["if"].to_s.strip == "always()", "release.yml: last step must have if: always()")
     check(cleanup["run"].to_s.include?("security delete-keychain"), "release.yml: cleanup must run security delete-keychain")
+    p8 = steps.find { |s| s["run"].to_s.include?("notary.p8") && s["run"].to_s.include?("NOTARY_KEY_P8") }
+    check(p8 && p8["run"].to_s =~ /base64 --decode > "\$RUNNER_TEMP\/notary\.p8"/, "release.yml: NOTARY_KEY_P8 must be base64-decoded into notary.p8")
     check(steps.count { |s| s["run"].to_s.include?("gh release create") } == 1, "release.yml: exactly one gh release create")
     check(steps.none? { |s| s["run"].to_s =~ /gh release create[^\n]*(standard|Nachtlicht\.app)/ }, "release.yml: standard app must not be attached")
   end
