@@ -1,3 +1,4 @@
+import AppKit
 import NachtlichtCore
 import SwiftUI
 
@@ -69,7 +70,7 @@ struct ScheduleSettingsView: View {
                 ScheduleStripView(model: model)
             } header: {
                 Text("Today's schedule")
-                    .font(.headline)
+                    .font(.system(size: NSFont.systemFontSize + 2, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
             }
             Section {
@@ -213,7 +214,7 @@ struct ScheduleSettingsView: View {
         } header: {
             // Extra space above each phase so the three groups of sliders read apart.
             Text(profileHeader(kind, target: target, previewing: model.state.preview))
-                .font(.headline)
+                .font(.system(size: NSFont.systemFontSize + 2, weight: .bold))
                 .padding(.top, 18)
                 .accessibilityAddTraits(.isHeader)
         }

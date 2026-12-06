@@ -86,8 +86,7 @@ has its own temperature, brightness and deep red, a start and a fade time. A
 fade starts at its anchor and runs over the profile's fade time, as in f.lux.
 Settings > Schedule starts with today's schedule as a coloured bar (each moment
 in the colour white has on screen then), a line for now, and a sentence saying
-what is on screen. Each profile's heading says whether it is active now or
-fading. Moving a temperature, brightness or deep red slider of the profile on
+what is on screen. The active profile's heading says "active now". Moving a temperature, brightness or deep red slider of the profile on
 screen changes it directly. Moving one of another profile, or while a manual
 adjustment, a disable or an exception app is in front of the schedule, shows
 that profile with a countdown banner until 6 seconds after the last change; the

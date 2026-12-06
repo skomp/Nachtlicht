@@ -72,8 +72,9 @@ private func target(_ t: Date) -> ScheduleTarget { Schedule.target(at: t, schedu
         #expect(profileHeader(.evening, target: steady, previewing: .evening) == "Evening · previewing")
         var fade = steady
         fade.transitioningTo = .night
-        #expect(profileHeader(.evening, target: fade, previewing: nil) == "Evening · fading out")
-        #expect(profileHeader(.night, target: fade, previewing: nil) == "Night · fading in")
+        // No fade states in the headings: the outgoing profile stays "active now" until the fade ends.
+        #expect(profileHeader(.evening, target: fade, previewing: nil) == "Evening · active now")
+        #expect(profileHeader(.night, target: fade, previewing: nil) == "Night")
     }
 
     @Test func bannerCopy() {
