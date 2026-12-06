@@ -23,6 +23,8 @@ struct SettingsView: View {
             GeneralSettingsView(model: model)
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
-        .frame(width: 480, height: 560)
+        // Wide enough for all seven tabs of the Extended build; at 480 pt the last tab (General) went into
+        // an overflow menu that does not respond on macOS 27.
+        .frame(width: 620, height: 560)
     }
 }
