@@ -1,0 +1,34 @@
+# Spike: built-in backlight control (2026-12-06)
+
+Measured on the owner's MacBook Air M5 (Mac17,4, macOS 27.2), with the owner at the machine. The throwaway program used the private `DisplayServices` framework through `dlopen`/`dlsym` and was not added to the repo.
+
+## API
+
+- These symbols exist and work for the built-in display (`CGDisplayIsBuiltin`):
+  - `DisplayServicesGetBrightness(CGDirectDisplayID, float *) -> int32`
+  - `DisplayServicesSetBrightness(CGDirectDisplayID, float) -> int32`
+  - `DisplayServicesCanChangeBrightness(CGDirectDisplayID) -> bool`
+- The level is a float from 0 to 1. A set returns 0, and an immediate read returns the new value.
+- A set **changes the real backlight**. The owner saw 0.577 → 0.40 get darker. They did not notice a step of 0.737 → 0.850.
+- A set has no fade of its own. Any fade must be done by the app.
+
+## Brightness keys
+
+- One key press moves the level by 1/16 (0.0625). macOS glides there over about 0.4 s, and our polling saw the intermediate values (0.850 → 0.750 → 0.688).
+- A set issued **while that glide is running is overridden**. The re-pin read back the key's value, and the level stayed there until the next set more than 10 s later.
+- A key press is visible to a 0.2 s poll at once.
+
+## Auto-brightness (on, on this Mac)
+
+- Covering the sensor near the camera made macOS lower the level about 4 s later, by about 0.4 % (0.850 → 0.846). Uncovering raised it about 2 s later (→ 0.857).
+- A re-pin within 0.2 s worked every time, and the owner saw nothing.
+
+## Consequences for the flicker-reduction mode
+
+- Fixed level ("pin"):
+  - Treat a change of at least about one key step (≥ 0.05) as the user's choice: adopt it as the new fixed level and re-balance the gamma dimming.
+  - Treat smaller changes as auto-brightness drift and re-pin.
+  - Re-pin only after the level has been stable for about 0.5 s, so the system glide never wins.
+- Entering and leaving the mode fades the backlight over about 1 s, done by the app.
+- Detecting changes needs polling (no change notification was looked for). Poll only while the mode is on.
+- Still unverified: whether the panel uses PWM at all, and how large automatic changes behave in a big lighting change.
