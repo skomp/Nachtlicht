@@ -80,6 +80,7 @@ struct ScheduleStripView: View {
 }
 
 /// Shown inside the previewed profile's section while its preview runs, counting down each second.
+/// Filled with the accent colour and carrying a draining bar, so it reads as temporary at a glance.
 struct PreviewBanner: View {
     let model: AppModel
     let kind: ProfileKind
@@ -87,16 +88,38 @@ struct PreviewBanner: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let left = max(0, Int(endsAt.timeIntervalSince(model.clock()).rounded(.up)))
-            HStack {
-                Label(previewBannerText(kind, secondsLeft: left), systemImage: "eye")
-                    .font(.callout)
-                Spacer()
-                Button("Stop preview") { model.endPreview() }
-                    .accessibilityLabel("Stop preview")
+            let remaining = max(0, endsAt.timeIntervalSince(model.clock()))
+            let left = Int(remaining.rounded(.up))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "eye.fill")
+                        .font(.title3)
+                        .accessibilityHidden(true)
+                    Text(previewBannerText(kind, secondsLeft: left))
+                        .font(.callout.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button("Stop preview") { model.endPreview() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.white)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityLabel("Stop preview")
+                }
+                // Time left, draining from full to empty.
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.3))
+                        Capsule().fill(.white)
+                            .frame(width: geo.size.width * min(remaining / AppModel.previewDuration, 1))
+                            .animation(.linear(duration: 1), value: left)
+                    }
+                }
+                .frame(height: 4)
+                .accessibilityHidden(true)
             }
-            .padding(8)
-            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .foregroundStyle(.white)
+            .padding(12)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }

@@ -67,6 +67,10 @@ struct ScheduleSettingsView: View {
         Form {
             Section {
                 ScheduleStripView(model: model)
+            } header: {
+                Text("Today's schedule")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
             }
             Section {
                 DatePicker(
@@ -199,7 +203,11 @@ struct ScheduleSettingsView: View {
                 PreviewBanner(model: model, kind: kind, endsAt: ends)
             }
         } header: {
+            // Extra space above each phase so the three groups of sliders read apart.
             Text(profileHeader(kind, target: target, previewing: model.state.preview))
+                .font(.headline)
+                .padding(.top, 18)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -207,7 +215,7 @@ struct ScheduleSettingsView: View {
         _ title: String, label: String, value: Double, range: ClosedRange<Double>, spoken: String,
         set: @escaping @MainActor (Double) -> Void
     ) -> some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
             Slider(value: Binding(get: { value }, set: set), in: range) { Text(label) }
                 .labelsHidden()
