@@ -85,4 +85,22 @@ private func target(_ t: Date) -> ScheduleTarget { Schedule.target(at: t, schedu
         let label = stripAccessibilityLabel(starts: starts, calendar: berlin, locale: Locale(identifier: "en_GB"))
         #expect(label == "Today's schedule: Evening from 16:05, Night from 22:00")
     }
+
+    @Test func sentenceUnderTheStrip() {
+        let gb = Locale(identifier: "en_GB")
+        let evening = ScheduleTarget(
+            adjustment: .neutral, activeProfile: .evening, transitioningTo: nil, nextProfile: .night,
+            nextTransitionStart: at(2026, 12, 6, 20, 30), nextTransitionEnd: .distantFuture, nextUpdate: .distantFuture)
+        func line(_ s: AppStatus) -> String { stripSentence(status: s, schedule: evening, calendar: berlin, locale: gb) }
+        #expect(line(.automatic(evening)) == "Now: Evening · Night at 20:30")
+        #expect(line(.override(until: at(2026, 12, 6, 21, 15))) == "Now: Manual until 21:15. Schedule: Evening.")
+        #expect(line(.disabled(until: nil)) == "Now: Disabled. Schedule: Evening.")
+        #expect(line(.exception(appName: "Photoshop")) == "Now: Paused while Photoshop is in front. Schedule: Evening.")
+        #expect(line(.manual) == "Automatic is off, so the schedule is not applied.")
+        var fading = evening
+        fading.transitioningTo = .night
+        #expect(line(.override(until: nil)) == "Now: Manual. Schedule: Evening.")
+        #expect(stripSentence(status: .disabled(until: nil), schedule: fading, calendar: berlin, locale: gb)
+            == "Now: Disabled. Schedule: Evening → Night.")
+    }
 }

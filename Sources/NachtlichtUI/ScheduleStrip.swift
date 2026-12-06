@@ -51,3 +51,19 @@ func stripAccessibilityLabel(
         + starts.map { "\($0.kind.title) from \(timeString($0.start, calendar: calendar, locale: locale))" }
         .joined(separator: ", ")
 }
+
+/// The sentence under the strip: what is on screen now and, when something else is in front of the
+/// schedule (a manual adjustment, a disable, an exception app), which profile the schedule is at.
+func stripSentence(status: AppStatus, schedule target: ScheduleTarget, calendar: Calendar, locale: Locale) -> String {
+    let now = "Now: " + statusLine(for: status, calendar: calendar, locale: locale)
+    switch status {
+    case .automatic:
+        return now
+    case .manual:
+        return "Automatic is off, so the schedule is not applied."
+    case .override, .disabled, .exception:
+        let profile = target.transitioningTo.map { "\(target.activeProfile.title) → \($0.title)" }
+            ?? target.activeProfile.title
+        return "\(now). Schedule: \(profile)."
+    }
+}

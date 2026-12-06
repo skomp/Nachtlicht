@@ -107,6 +107,8 @@ public final class AppModel {
     /// Ends the Schedule settings preview `previewDuration` after the last slider change.
     @ObservationIgnored var previewTimer: (any ScheduledTimer)?
     var previewTimerArmed: Bool { previewTimer != nil }
+    /// When the running preview ends by itself, for the Schedule tab's countdown; nil without a preview.
+    public private(set) var previewEndsAt: Date?
     /// True while `startObservingChanges` is in force.
     @ObservationIgnored var observingBacklight = false
     /// True from a sleep event until the delayed re-apply after wake: the backlight is not watched.
@@ -236,6 +238,7 @@ public final class AppModel {
     public func previewProfile(_ kind: ProfileKind) {
         send(.startPreview(kind))
         previewTimer?.cancel()
+        previewEndsAt = clock().addingTimeInterval(Self.previewDuration)
         previewTimer = scheduler.schedule(after: Self.previewDuration, repeating: nil) { [weak self] in
             self?.endPreview()
         }
@@ -243,10 +246,26 @@ public final class AppModel {
 
     /// Ends the preview at once. Does nothing when no preview is on.
     public func endPreview() {
-        previewTimer?.cancel()
-        previewTimer = nil
+        cancelPreviewTimer()
         guard state.preview != nil else { return }
         send(.endPreview)
+    }
+
+    /// After a Schedule slider edit: a profile on screen changes live (any preview ends); any other
+    /// profile is previewed. A manual adjustment, a disable or an exception app means no profile is
+    /// on screen, so the edit is previewed and the screen goes back to them afterwards.
+    public func editedProfileLook(_ kind: ProfileKind) {
+        if profilesOnScreen(status).contains(kind) {
+            endPreview()
+        } else {
+            previewProfile(kind)
+        }
+    }
+
+    func cancelPreviewTimer() {
+        previewTimer?.cancel()
+        previewTimer = nil
+        previewEndsAt = nil
     }
 
     public func send(_ event: AppEvent) {
@@ -259,8 +278,7 @@ public final class AppModel {
         if state.config.shortcuts != before.config.shortcuts { registerShortcuts() }
         switch event {
         case .emergencyReset:
-            previewTimer?.cancel()  // the reduce already cleared the preview
-            previewTimer = nil
+            cancelPreviewTimer()  // the reduce already cleared the preview
             endPinImmediately()  // one set back to the user's level, no fade; before the apply re-evaluates the pin
             cancelAnimation()  // before restoreAll, so that no later frame tints the screen again
             applyAndSchedule(now: now, mode: .immediate)
@@ -398,6 +416,7 @@ public final class AppModel {
         var config = NachtlichtConfig.defaults
         // The user's backlight level is machine state too: the pin ends with a fade back to it.
         config.flicker.restoreLevel = state.config.flicker.restoreLevel
+        cancelPreviewTimer()  // the new state has no preview
         state = AppState(
             config: config, frontmostBundleID: state.frontmostBundleID, selectedDisplay: state.selectedDisplay,
             backlightCompensation: state.backlightCompensation)

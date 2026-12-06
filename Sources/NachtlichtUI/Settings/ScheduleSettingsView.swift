@@ -63,7 +63,11 @@ struct ScheduleSettingsView: View {
     var body: some View {
         let now = max(model.lastEvaluated, model.clock())  // reads lastEvaluated so "today" refreshes
         let starts = Schedule.profileStarts(on: now, schedule: schedule, calendar: model.calendar)
+        let target = Schedule.target(at: now, schedule: schedule, calendar: model.calendar)
         Form {
+            Section {
+                ScheduleStripView(model: model)
+            }
             Section {
                 DatePicker(
                     "Bedtime",
@@ -78,22 +82,26 @@ struct ScheduleSettingsView: View {
                 )
                 .accessibilityLabel("Wake time")
             } footer: {
-                Text("Moving a profile's sliders shows it on screen for a few seconds.")
+                Text(
+                    "Moving a slider of the profile on screen changes it directly. "
+                        + "Other profiles are shown for a few seconds, then the screen goes back.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             ForEach(ProfileKind.allCases, id: \.self) { kind in
-                profileSection(kind, starts: starts, now: now)
+                profileSection(kind, starts: starts, now: now, target: target)
             }
         }
         .formStyle(.grouped)
     }
 
     @ViewBuilder
-    private func profileSection(_ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date) -> some View {
+    private func profileSection(
+        _ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date, target: ScheduleTarget
+    ) -> some View {
         let settings = schedule[kind]
         let resolved = starts.first { $0.kind == kind }?.start
-        Section(kind.title) {
+        Section {
             Picker(
                 "Starts at",
                 selection: Binding(
@@ -156,6 +164,9 @@ struct ScheduleSettingsView: View {
             .accessibilityLabel("\(kind.title) transition")
             .accessibilityValue(spokenMinutes(settings.transitionMinutes))
 
+            if model.state.preview == kind, let ends = model.previewEndsAt {
+                PreviewBanner(model: model, kind: kind, endsAt: ends)
+            }
             slider(
                 "Temperature: \(Int(settings.adjustment.kelvin.rounded())) K", label: "\(kind.title) temperature",
                 value: settings.adjustment.kelvin, range: 500...6500,
@@ -164,7 +175,7 @@ struct ScheduleSettingsView: View {
                 var new = settings
                 new.adjustment.kelvin = v
                 model.send(.setProfile(kind, new))
-                model.previewProfile(kind)
+                model.editedProfileLook(kind)
             }
             slider(
                 "Brightness: \(percent(settings.adjustment.brightness))", label: "\(kind.title) brightness",
@@ -174,7 +185,7 @@ struct ScheduleSettingsView: View {
                 var new = settings
                 new.adjustment.brightness = v
                 model.send(.setProfile(kind, new))
-                model.previewProfile(kind)
+                model.editedProfileLook(kind)
             }
             slider(
                 "Deep red: \(percent(settings.adjustment.deepRed))", label: "\(kind.title) deep red",
@@ -184,8 +195,10 @@ struct ScheduleSettingsView: View {
                 var new = settings
                 new.adjustment.deepRed = v
                 model.send(.setProfile(kind, new))
-                model.previewProfile(kind)
+                model.editedProfileLook(kind)
             }
+        } header: {
+            Text(profileHeader(kind, target: target, previewing: model.state.preview))
         }
     }
 

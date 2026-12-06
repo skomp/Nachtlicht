@@ -104,3 +104,77 @@ struct SchedulePreviewTests {
         #expect(r.model.isDisabledNow)
     }
 }
+
+/// Live edits for the profile on screen, and the preview's end time for the banner.
+@MainActor
+struct LiveProfileEditTests {
+    /// Automatic in Berlin at noon on 21 Dec: Day is on screen, steady.
+    private func automaticRig() throws -> ExtendedControllerTests.Rig {
+        let r = try ExtendedControllerTests().rig {
+            $0.automatic = true
+            $0.schedule.location = GeoLocation(latitude: 52.52, longitude: 13.405)
+        }
+        #expect(profilesOnScreen(r.model.status) == [.day])
+        return r
+    }
+
+    /// What the Schedule tab's sliders do: save the edit, then decide preview or live.
+    private func edit(_ r: ExtendedControllerTests.Rig, _ kind: ProfileKind, brightness: Double) {
+        var p = r.model.state.config.schedule[kind]
+        p.adjustment.brightness = brightness
+        r.model.send(.setProfile(kind, p))
+        r.model.editedProfileLook(kind)
+    }
+
+    @Test func editingOnScreenProfileIsLive() throws {
+        let r = try automaticRig()
+        edit(r, .day, brightness: 0.74)
+        #expect(r.model.state.preview == nil)
+        #expect(!r.model.previewTimerArmed)
+        #expect(r.model.previewEndsAt == nil)
+        let day = r.model.state.config.schedule.day.adjustment
+        #expect(r.out.applied.last == gains(for: day, floor: r.model.state.config.safetyFloor))
+    }
+
+    @Test func editingOnScreenProfileEndsOtherPreview() throws {
+        let r = try automaticRig()
+        edit(r, .night, brightness: 0.37)
+        #expect(r.model.state.preview == .night)
+        edit(r, .day, brightness: 0.74)
+        #expect(r.model.state.preview == nil)
+        #expect(!r.model.previewTimerArmed)
+    }
+
+    @Test func editingUnderOverrideStillPreviews() throws {
+        let r = try automaticRig()
+        r.model.send(.setBrightness(0.1))
+        #expect(profilesOnScreen(r.model.status).isEmpty)
+        edit(r, .day, brightness: 0.74)
+        #expect(r.model.state.preview == .day)
+        r.scheduler.advance(by: 6.1)
+        #expect(r.model.state.preview == nil)
+        guard case .override = r.model.status else {
+            Issue.record("the manual adjustment should still be in force")
+            return
+        }
+    }
+
+    @Test func previewEndsAtFollowsPreview() throws {
+        let r = try automaticRig()
+        let t0 = r.clock.value
+        edit(r, .night, brightness: 0.37)
+        #expect(r.model.previewEndsAt == t0.addingTimeInterval(6))
+        r.scheduler.advance(by: 2)
+        edit(r, .night, brightness: 0.4)
+        #expect(r.model.previewEndsAt == t0.addingTimeInterval(8))
+        r.scheduler.advance(by: 6.1)
+        #expect(r.model.previewEndsAt == nil)
+        edit(r, .night, brightness: 0.37)
+        r.model.send(.emergencyReset)
+        #expect(r.model.previewEndsAt == nil)
+        r.model.send(.enable)
+        edit(r, .night, brightness: 0.37)
+        r.model.prepareForExit()
+        #expect(r.model.previewEndsAt == nil)
+    }
+}

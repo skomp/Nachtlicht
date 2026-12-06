@@ -323,3 +323,15 @@ Result:
 Repeat the "move, then within 6 s" part once each for: the red close button, ⌘W, ⌘H (hide), and the emergency reset shortcut.
 Expected: the Night look shows although Nachtlicht is disabled and returns to off afterwards. The close button, ⌘W and the emergency reset end the preview at once. ⌘H may leave it until the 6 s are up (known; note what you see).
 Result:
+
+**86. Where am I.** Open Settings > Schedule at different times (day, a fade, evening).
+Expected: the bar's colours match the screen through the day, the line sits at the current time, the sentence names what is on screen and the matching profile heading says "active now", "fading in" or "fading out". In summer (sunset after Night's start) the bar shows no Evening.
+Result:
+
+**87. Live edit of the profile on screen.** With Automatic on and nothing else in front, move a slider of the profile whose heading says "active now".
+Expected: the screen follows the slider directly; no banner, nothing changes back after 6 s. Moving a slider of another profile first and then the active one ends that preview at once.
+Result:
+
+**88. Visible preview.** Move a slider of a profile that is not on screen; also do it while a manual adjustment from the popover is in force (the sentence then says "Now: Manual until …"), editing the active profile.
+Expected: a banner "Previewing <profile>. Back to the current look in N s." counts down, the heading says "previewing", Stop preview ends it at once, and the screen goes back to the current look (the manual one in the second case). Resume schedule under the bar ends the manual adjustment.
+Result:

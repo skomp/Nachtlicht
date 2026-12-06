@@ -79,8 +79,7 @@ extension AppModel {
         ambientTimer?.cancel()
         ambientTimer = nil
         // The quit restore that follows resets the screen; only the runtime preview is dropped here.
-        previewTimer?.cancel()
-        previewTimer = nil
+        cancelPreviewTimer()
         state.preview = nil
         endPinImmediately()
         flushPendingSave()

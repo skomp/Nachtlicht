@@ -44,7 +44,13 @@ Focus order follows the visual top-to-bottom order.
 | Brightness slider | "<profile> brightness" | "37 percent" (was "Brightness: 37 %") | yes | this task |
 | Deep red slider | "<profile> deep red" | "37 percent" | yes | this task |
 | Start caption | text, incl. "Skipped today" | - | n/a | none |
-| Preview footer | text: "Moving a profile's sliders shows it on screen for a few seconds." | - | n/a | none; keyboard slider changes start the preview too |
+| Today strip | "Today's schedule: Morning from 07:00, Day from 08:16, …" | - | n/a (one element) | new; the hour axis is hidden from VoiceOver |
+| Strip sentence | text, e.g. "Now: Manual until 21:15. Schedule: Evening." | - | n/a | new |
+| Resume schedule (strip) | "Resume schedule" | - | yes | new |
+| Profile heading | "Evening · active now", "· fading in", "· fading out", "· previewing" | - | n/a | new |
+| Preview banner | text "Previewing Night. Back to the current look in 4 s." | count updates each second | n/a | new |
+| Stop preview | "Stop preview" | - | yes | new |
+| Edit footer | text explaining live edits and previews | - | n/a | none; keyboard slider changes behave the same |
 
 ## Location tab
 
