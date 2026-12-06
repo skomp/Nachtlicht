@@ -53,7 +53,7 @@ min = 22:00, 45 min. Without a location, or in polar day or night, sunrise is
 | 16 | [ ] | First launch of M2 over the M1 config | Manual mode with the previous values. `config.json` shows `schemaVersion` 2 only after the first change | |
 | 17 | [ ] | Switch Automatic on | The current profile is applied with a short fade | |
 | 18 | [ ] | Set the location by hand | Sunrise and sunset captions are plausible | |
-| 19 | [ ] | Press "Use current location" | Permission prompt, then the coordinates are filled in | |
+| 19 | [x] | Press "Use current location" | Permission prompt, then the coordinates are filled in | coordinates filled in, sunrise and sunset plausible for Hamburg (Extended 0.9.9) — 2026-12-06 |
 | 19b | [ ] | Rebuild and reinstall, press "Use current location" again | macOS may ask for location permission again (ad-hoc signing); this is expected | |
 | 20 | [ ] | Set Evening to a Time anchor 2 min from now, transition 10 min or more | Smooth fade, no visible steps. Note: the fade steps every 15 s without animation, so very short fades (under 10 min) may step visibly | |
 | 21 | [ ] | Move a slider while Automatic is on | Status reads "Manual until …" (the override ends when the next profile's fade has finished, after 1 h or after 3 h, as set in General settings; no snap back to the previous profile). "Resume schedule" returns to the schedule with a fade | |
@@ -309,7 +309,7 @@ Result:
 
 **82. Ad-hoc hardened runtime (before the first release).** Build Extended locally (`bash scripts/build-app.sh --flavour extended`), then run `codesign --force --sign - --options runtime --entitlements Resources/NachtlichtExtended.entitlements "build/Nachtlicht Extended.app"` and launch it. Use "Use current location", ambient light and flicker reduction.
 Expected: all three work under the hardened runtime, which confirms the `dlopen` assumption before an Apple account exists.
-Result:
+Result: 2026-12-06, Extended 0.9.9 (ad-hoc, hardened runtime): "Use current location" works. Ambient light and flicker reduction not yet checked.
 
 ## Schedule preview
 
