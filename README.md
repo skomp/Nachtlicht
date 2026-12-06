@@ -33,7 +33,7 @@ If you ran an earlier test build of the standard app, run
 (`local.nachtlicht.app`) to the new one (`io.github.skomp.nachtlicht`). Start
 the new Nachtlicht once first. Try `--dry-run` to see what it would do.
 Terminal may need permission to access other apps' data. Extended settings
-did not move and need no migration.
+stay where they are and need no migration.
 
 ## Uninstall
 
@@ -172,8 +172,8 @@ Extended build. The standard build has no "Ambient & Backlight" tab.
 - Ambient light: the screen dims in a dark room. Settings > Ambient & Backlight
   sets the dark-room and bright-room brightness and the sensitivity (the lux at
   which full brightness is reached, 50 to 1000). The sensor is read every
-  1.5 s, only while this is on and the displays are awake. The change is slow and gentle, and the safety
-  floor still applies.
+  1.5 s, only while this is on and the displays are awake. The change is slow
+  and gentle, and the safety floor still applies.
 - Flicker reduction: Nachtlicht holds the built-in display's backlight at a
   fixed level (10 % to 100 %) and dims through the colour tables instead. Pick a
   level at or above your usual brightness; below it the screen gets dimmer. The

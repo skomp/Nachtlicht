@@ -277,11 +277,11 @@ Result:
 Expected: the flicker reduction section is present.
 Result:
 
-**75. First release: CI.** Push the signed-release branch and watch the CI workflow on the self-hosted runner (`docs/ci.md`).
+**75. First release: CI.** Run the CI workflow on the self-hosted runner (Actions, CI, Run workflow; see "Running CI" in `docs/ci.md`).
 Expected: the CI workflow passes.
 Result:
 
-**76. First release: draft.** Run the release procedure in `docs/ci.md`.
+**76. First release: draft.** Prerequisites: the work is merged on `main`, the tag `vX.Y.Z` is pushed, and all seven secrets are set (`docs/ci.md`). Run the release procedure in `docs/ci.md` ("Release procedure").
 Expected: the release workflow produces a draft with `Nachtlicht-Extended-<version>.pkg` and its `.sha256`, and the notes point to the Install section of the README.
 Result:
 
