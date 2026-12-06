@@ -166,3 +166,55 @@ Result:
 **48. Launch with an M2 config, change nothing.** With the M2 `config.json` in place (ideally one with an expired disable or override), launch M3a, change nothing, quit.
 Expected: `config.json` is unchanged (still `"schemaVersion":2`; compare with the backup).
 Result:
+
+## M3b: ambient light and flicker reduction
+
+Use the Extended build for items 49 to 59. Item 60 uses the standard build.
+
+**49. Cover the sensor.** In Settings > Ambient & Backlight turn on "Adapt brightness to room light". Cover the camera area with a finger.
+Expected: the screen dims gently within about 10 to 20 s, and the readout shows a lower lux and a factor near the dark-room value. Uncovering brings the brightness back in the same way.
+Result:
+
+**50. Turn ambient off.** With the screen dimmed by item 49, turn the toggle off.
+Expected: the screen returns to the plain profile brightness.
+Result:
+
+**51. Sensitivity.** With ambient on, set Sensitivity to its lowest value, then its highest, in the same room light.
+Expected: at the lower setting the same light gives a brighter screen than at the higher one.
+Result:
+
+**52. Turn flicker reduction on.** Note your usual brightness (at or below the fixed level). Turn on "Keep the backlight at a fixed level".
+Expected: the backlight moves to the set level within about 1 s, and the screen does not look brighter or darker afterwards.
+Result:
+
+**53. Brightness key while pinned.** With item 52 active, press a brightness key.
+Expected: the screen changes as for a normal key press, and the level stays there (it is not pulled back). The slider shows the new level after about 1 s. Keys cannot take the level below 10 %.
+Result:
+
+**54. Auto-brightness drift.** Turn on auto-brightness in System Settings, keep item 52 active, then cover the sensor.
+Expected: the backlight drifts, then returns to the fixed level within a few seconds after the drift ends.
+Result:
+
+**55. Leaving the mode.** Pin the backlight, then in turn: turn the toggle off; disable Nachtlicht; press ⌃⌥⌘0; quit Nachtlicht.
+Expected: each brings back the level you had before the pin. The toggle and disable fade over about 1 s. The emergency reset and quit restore it at once.
+Result:
+
+**56. Kill while pinned.** Pin the backlight, then run `kill -9` on Nachtlicht and relaunch it.
+Expected: the earlier level is restored at launch.
+Result:
+
+**57. Lid closed with an external display.** Pin the backlight with an external display attached. Close the lid, wait 10 s, then open it.
+Expected: no level is lost. Your earlier level is restored or kept (never the fixed level saved as yours). Turning the mode off afterwards returns your own level.
+Result:
+
+**58. Sleep and wake while pinned.** Pin the backlight, sleep the Mac for 1 minute, then wake it.
+Expected: the fixed level is back within a few seconds after wake, and no level is lost. A brightness key after that still works. If you turn the mode off while the Mac sleeps, the level fades back after wake.
+Result:
+
+**59. Notification-driven re-pin.** With item 52 active, change the light so auto-brightness shifts the level by a few percent, then press one brightness key.
+Expected: the small drift is put back after about 0.5 s of calm. The key press is adopted as the new level and not fought. No delay or lag builds up in the menu bar.
+Result:
+
+**60. Standard build.** Open Settings in the standard build.
+Expected: there is no "Ambient & Backlight" tab, and no light sensor or backlight activity.
+Result:

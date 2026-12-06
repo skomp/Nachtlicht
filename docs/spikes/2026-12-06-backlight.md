@@ -26,7 +26,7 @@ Measured on the owner's MacBook Air M5 (Mac17,4, macOS 27.2), with the owner at 
 ## Consequences for the flicker-reduction mode
 
 - Fixed level ("pin"):
-  - Treat a change of at least about one key step (≥ 0.05) as the user's choice: adopt it as the new fixed level and re-balance the gamma dimming.
+  - Treat a change of at least about one key step (≥ 0.05) as the user's choice: adopt it as the new fixed level. The gamma compensation ratio (the user's level divided by the fixed level) is kept; see ADR 0004.
   - Treat smaller changes as auto-brightness drift and re-pin.
   - Re-pin only after the level has been stable for about 0.5 s, so the system glide never wins.
 - Entering and leaving the mode fades the backlight over about 1 s, done by the app.
