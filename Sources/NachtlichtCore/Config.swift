@@ -18,6 +18,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
     public var exceptions: [AppException]
     /// A missing action means "no shortcut".
     public var shortcuts: [ShortcutAction: KeyCombo]
+    public var ambient: AmbientSettings
+    public var flicker: FlickerSettings
 
     public init(
         schemaVersion: Int = NachtlichtConfig.currentSchemaVersion,
@@ -32,7 +34,9 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         syncDisplays: Bool = true,
         displays: [DisplayKey: DisplaySettings] = [:],
         exceptions: [AppException] = [],
-        shortcuts: [ShortcutAction: KeyCombo] = Shortcuts.defaults
+        shortcuts: [ShortcutAction: KeyCombo] = Shortcuts.defaults,
+        ambient: AmbientSettings = AmbientSettings(),
+        flicker: FlickerSettings = FlickerSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.manual = manual
@@ -47,6 +51,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         self.displays = displays
         self.exceptions = exceptions
         self.shortcuts = shortcuts
+        self.ambient = ambient
+        self.flicker = flicker
     }
 
     /// The config with every load-time invariant applied: clamped floor and expiry, and the emergency reset
@@ -56,6 +62,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         c.safetyFloor = SafetyFloor.clamp(c.safetyFloor)
         c.overrideExpiry = c.overrideExpiry.sanitized
         if c.shortcuts[.emergencyReset] == nil { c.shortcuts[.emergencyReset] = Shortcuts.defaults[.emergencyReset] }
+        c.ambient = c.ambient.normalized()
+        c.flicker = c.flicker.normalized()
         return c
     }
 
@@ -64,6 +72,7 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, manual, safetyFloor, disabledUntil, disabledIndefinitely, automatic, schedule
         case `override`, overrideExpiry, syncDisplays, displays, exceptions, shortcuts
+        case ambient, flicker
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,6 +97,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         } else {
             shortcuts = Shortcuts.defaults
         }
+        ambient = try c.decodeIfPresent(AmbientSettings.self, forKey: .ambient) ?? AmbientSettings()
+        flicker = try c.decodeIfPresent(FlickerSettings.self, forKey: .flicker) ?? FlickerSettings()
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -105,6 +116,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         try c.encode(displays, forKey: .displays)
         try c.encode(exceptions, forKey: .exceptions)
         try c.encode(Dictionary(uniqueKeysWithValues: shortcuts.map { ($0.key.rawValue, $0.value) }), forKey: .shortcuts)
+        try c.encode(ambient, forKey: .ambient)
+        try c.encode(flicker, forKey: .flicker)
     }
 
     public static let defaults = NachtlichtConfig(

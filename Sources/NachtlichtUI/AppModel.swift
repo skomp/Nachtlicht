@@ -214,7 +214,9 @@ public final class AppModel {
             applyAndSchedule(now: now, mode: late ? .immediate : .evaluate)
         case .setKelvin, .setBrightness, .setDeepRed, .setSafetyFloor, .setProfile, .setBedtime, .setWake,
             .setLocation, .setOverrideExpiry, .setSyncDisplays, .setDisplayExcluded,
-            .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException:
+            .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException,
+            .setAmbientEnabled, .setAmbientLimits, .setAmbientSensitivity, .ambientFactorChanged, .setFlickerEnabled,
+            .setFlickerLevel, .backlightRestoreLevel, .backlightCompensationChanged:
             applyAndSchedule(now: now, mode: .immediate)
         case .selectDisplay, .setShortcut:
             // No gains change (Ruling M3-10 for selectDisplay): re-apply without cutting a running jump short.
