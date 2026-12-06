@@ -4,12 +4,19 @@
 # Fails the install if the copy is still running after 10 s.
 # NACHTLICHT_PREINSTALL_DRY_RUN=1 only reports. NACHTLICHT_PREINSTALL_PROCESS
 # overrides the executable name (tests only).
+# Before stopping, records the uid of each running copy, one per line, so the
+# postinstall can start the app again for those users. The record goes to
+# NACHTLICHT_RELAUNCH_FILE, else $INSTALLER_TEMP/nachtlicht-relaunch-uids
+# (Installer shares that directory between the scripts of one install), else
+# nowhere. A real run first removes an old record; a dry run writes nothing.
 # Deliberately no "set -e" and no -h/--help handling, unlike the other scripts:
 # the installer runs this as root with a minimal environment and passes
 # positional arguments (package path, destination, volume, root) that must be
 # ignored. pgrep/pkill may race with a process that exits on its own, so a
 # non-zero status from either is expected and handled by the polling below.
 name="${NACHTLICHT_PREINSTALL_PROCESS:-NachtlichtExtended}"
+
+record="${NACHTLICHT_RELAUNCH_FILE:-${INSTALLER_TEMP:+$INSTALLER_TEMP/nachtlicht-relaunch-uids}}"
 
 pids=$(pgrep -x "$name" | tr '\n' ' ')
 pids="${pids% }"
@@ -23,7 +30,14 @@ if [ "${NACHTLICHT_PREINSTALL_DRY_RUN:-}" = "1" ]; then
     exit 0
 fi
 
+[ -z "$record" ] || rm -f "$record"
 [ -n "$pids" ] || exit 0
+
+if [ -n "$record" ]; then
+    for pid in $pids; do
+        ps -o uid= -p "$pid" 2>/dev/null | tr -d ' '
+    done | grep -E '^[0-9]+$' | sort -u >"$record"
+fi
 
 pkill -TERM -x "$name"
 i=0

@@ -17,10 +17,18 @@ pids=""
 on_exit 'for p in $pids; do kill -9 "$p" 2>/dev/null || true; done'
 
 export NACHTLICHT_PREINSTALL_PROCESS="$name"
+rec="$dir/relaunch-uids"
+export NACHTLICHT_RELAUNCH_FILE="$rec"
 
 # 1. dry run, nothing running
 out=$(NACHTLICHT_PREINSTALL_DRY_RUN=1 bash "$pre")
 assert_eq "nothing running" "$out" "dry run with nothing running"
+assert_no_file "$rec"
+
+# 1b. a stale record is removed by a real run with nothing running
+echo 4242 >"$rec"
+bash "$pre" || fail "preinstall failed with nothing running"
+assert_no_file "$rec"
 
 # 2. well-behaved process is stopped
 cp /bin/sleep "$dir/$name"
@@ -35,12 +43,16 @@ case "$out" in
     *) fail "dry run output: $out" ;;
 esac
 kill -0 "$pid" 2>/dev/null || fail "dry run killed the process"
+assert_no_file "$rec"
 
 start=$SECONDS
 bash "$pre" || fail "preinstall failed on a TERM-able process"
 [ $((SECONDS - start)) -le 11 ] || fail "preinstall took too long"
 wait "$pid" 2>/dev/null || true
 if kill -0 "$pid" 2>/dev/null; then fail "process still running after preinstall"; fi
+assert_file "$rec"
+assert_eq "$(id -u)" "$(cat "$rec")" "record holds the user who ran it"
+rm -f "$rec"
 
 # 3. process that ignores TERM: exit 1 with message after about 10 s
 dir2="$dir/ign"
