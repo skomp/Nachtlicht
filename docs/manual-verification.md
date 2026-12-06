@@ -333,7 +333,7 @@ Expected: the screen follows the slider directly; no banner, nothing changes bac
 Result:
 
 **88. Visible preview.** Move a slider of a profile that is not on screen; also do it while a manual adjustment from the popover is in force (the sentence then says "Now: Manual until …"), editing the active profile.
-Expected: a filled, accent-coloured banner "Previewing <profile>. Back to the current look in N s." counts down with a draining bar, the heading says "previewing", Stop preview ends it at once, and the screen goes back to the current look (the manual one in the second case). Resume schedule under the bar ends the manual adjustment.
+Expected: a filled, accent-coloured banner slides in at the bottom of the window and stays there while you scroll; it reads "Previewing <profile>. Back to the current look in N s.", counts down with a draining bar, the heading says "previewing", Stop preview ends it at once, and the screen goes back to the current look (the manual one in the second case). Resume schedule under the bar ends the manual adjustment.
 Result:
 
 ## Installer

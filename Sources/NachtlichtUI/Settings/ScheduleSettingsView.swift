@@ -97,6 +97,18 @@ struct ScheduleSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // A sticky banner that slides in from the bottom while a preview runs. As a safe-area inset
+        // it takes room from the bottom of the scroll area, so it never shifts the sliders above it.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let kind = model.state.preview, let ends = model.previewEndsAt {
+                PreviewBanner(model: model, kind: kind, endsAt: ends)
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.state.preview)
     }
 
     @ViewBuilder
@@ -197,10 +209,6 @@ struct ScheduleSettingsView: View {
                 new.adjustment.deepRed = v
                 model.send(.setProfile(kind, new))
                 model.editedProfileLook(kind)
-            }
-            // Below the last slider, so appearing and disappearing moves nothing under the pointer.
-            if model.state.preview == kind, let ends = model.previewEndsAt {
-                PreviewBanner(model: model, kind: kind, endsAt: ends)
             }
         } header: {
             // Extra space above each phase so the three groups of sliders read apart.

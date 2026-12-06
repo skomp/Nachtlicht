@@ -49,7 +49,7 @@ Focus order follows the visual top-to-bottom order.
 | Strip sentence | text, e.g. "Now: Manual until 21:15. Schedule: Evening." | - | n/a | new |
 | Resume schedule (strip) | "Resume schedule" | - | yes | new |
 | Profile heading | "Evening · active now", "· fading in", "· fading out", "· previewing"; heading | - | n/a | new |
-| Preview banner | text "Previewing Night. Back to the current look in 4 s." | count updates each second; the draining bar is hidden from VoiceOver | n/a | new |
+| Preview banner | text "Previewing Night. Back to the current look in 4 s." | count updates each second; the draining bar is hidden from VoiceOver; "Previewing <profile>" is announced when it appears | n/a | new |
 | Stop preview | "Stop preview" | - | yes | new |
 | Edit footer | text explaining live edits and previews | - | n/a | none; keyboard slider changes behave the same |
 

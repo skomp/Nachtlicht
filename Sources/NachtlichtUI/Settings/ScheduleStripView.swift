@@ -79,7 +79,7 @@ struct ScheduleStripView: View {
     }
 }
 
-/// Shown inside the previewed profile's section while its preview runs, counting down each second.
+/// Pinned to the bottom of Settings > Schedule while a preview runs, counting down each second.
 /// Filled with the accent colour and carrying a draining bar, so it reads as temporary at a glance.
 struct PreviewBanner: View {
     let model: AppModel
@@ -120,6 +120,10 @@ struct PreviewBanner: View {
             .foregroundStyle(.white)
             .padding(12)
             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 8))
+        }
+        // It appears away from the slider being moved, so tell VoiceOver users once.
+        .onAppear {
+            AccessibilityNotification.Announcement("Previewing \(kind.title)").post()
         }
     }
 }
