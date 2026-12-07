@@ -104,6 +104,12 @@ extension AppModel {
         return enabled.magSafeLEDOff(at: clock(), calendar: calendar)
     }
 
+    /// The LED value "Save to <phase>" would copy; nil when it would keep the phase's.
+    public var keepableMagSafeLEDOff: Bool? {
+        _ = lastEvaluated  // observe timer refreshes explicitly
+        return state.keepableMagSafeLEDOff(at: clock(), calendar: calendar)
+    }
+
     /// Sends the wanted LED state when it changed. Called after every apply.
     func updateMagSafeLED(now: Date) {
         sendMagSafeLEDOff(state.magSafeLEDOff(at: now, calendar: calendar))

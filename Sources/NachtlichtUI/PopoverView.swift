@@ -37,6 +37,8 @@ struct PopoverView: View {
 
             screenSection(disabled: disabled, status: status)
 
+            otherLightsSection(disabled: disabled)
+
             Divider().padding(.horizontal, popoverInset).padding(.vertical, 6)
 
             MenuRowMenu(title: "Turn off for", accessibilityLabel: "Turn off Nachtlicht for") {
@@ -65,6 +67,7 @@ struct PopoverView: View {
         .padding(.top, 10)
         .padding(.bottom, 6)
         .frame(width: 300)
+        .onAppear { model.refreshMagSafeLEDAvailability() }
     }
 
     /// "Nachtlicht" with the on/off switch, and the phase (or "Off until …") under it.
@@ -184,7 +187,9 @@ struct PopoverView: View {
         let phase = model.nowProfile
         if offersSaveToPhase(
             status: status, keepable: model.keepableAdjustment,
-            phase: model.state.config.schedule[phase].adjustment)
+            phase: model.state.config.schedule[phase].adjustment,
+            keepableLEDOff: model.magSafeLEDAvailable ? model.keepableMagSafeLEDOff : nil,
+            phaseLEDOff: model.state.config.schedule[phase].magSafeLEDOff)
         {
             HStack {
                 Text("Keep these values?")
@@ -192,10 +197,39 @@ struct PopoverView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 PillButton(title: "Save to \(phase.title)") { model.send(.saveCurrentToProfile(phase)) }
-                    .accessibilityHint("Copies temperature, brightness and deep red into \(phase.title)")
+                    .accessibilityHint(
+                        model.magSafeLEDAvailable
+                            ? "Copies temperature, brightness, deep red and the MagSafe LED into \(phase.title)"
+                            : "Copies temperature, brightness and deep red into \(phase.title)")
             }
             .padding(.horizontal, popoverInset)
             .padding(.vertical, 4)
+        }
+    }
+
+    /// "Other lights": the MagSafe LED switch (only while the helper answers) and the row that opens
+    /// System Settings › Keyboard (both builds). Below the sliders, so nothing above them moves.
+    @ViewBuilder
+    private func otherLightsSection(disabled: Bool) -> some View {
+        SectionHeading(text: "Other lights")
+            .padding(.top, 4)
+            .padding(.bottom, 2)
+
+        if model.magSafeLEDAvailable {
+            SwitchRow(
+                title: "MagSafe LED",
+                isOn: Binding(
+                    get: { !model.displayedMagSafeLEDOff },
+                    set: { model.send(.setMagSafeLEDOff(!$0)) }))
+                .opacity(disabled ? 0.5 : 1)
+                .padding(.horizontal, popoverInset)
+                .padding(.vertical, 4)
+        }
+        MenuRow(
+            title: "Keyboard Light Settings…", trailing: "↗",
+            accessibilityLabel: "Keyboard light settings, opens System Settings"
+        ) {
+            NSWorkspace.shared.open(keyboardSettingsURL)
         }
     }
 }

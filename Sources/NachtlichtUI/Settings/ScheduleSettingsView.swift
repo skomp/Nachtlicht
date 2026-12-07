@@ -255,14 +255,39 @@ struct ScheduleSettingsView: View {
             model.editedProfileLook(kind)
         }
 
+        if model.magSafeLEDAvailable {
+            Toggle(
+                isOn: Binding(
+                    get: { settings.magSafeLEDOff },
+                    set: { off in
+                        var new = settings
+                        new.magSafeLEDOff = off
+                        model.send(.setProfile(kind, new))
+                    })
+            ) {
+                Text("Turn off MagSafe LED")
+                Text("charging continues")
+            }
+            .toggleStyle(.switch)
+            .accessibilityLabel("\(kind.title): turn off MagSafe LED, charging continues")
+        }
+
         let keepable = model.keepableAdjustment
+        let ledAvailable = model.magSafeLEDAvailable
         HStack {
             Text(onScreenNowText(model.displayedAdjustment))
                 .foregroundStyle(.secondary)
             Spacer()
             Button("Use current settings") { model.send(.saveCurrentToProfile(kind)) }
-                .disabled(keepable.map { sameAtDisplayedPrecision($0, settings.adjustment) } ?? true)
-                .accessibilityHint("Copies temperature, brightness and deep red into \(kind.title)")
+                .disabled(
+                    !keepableDiffers(
+                        keepable: keepable, phase: settings.adjustment,
+                        keepableLEDOff: ledAvailable ? model.keepableMagSafeLEDOff : nil,
+                        phaseLEDOff: settings.magSafeLEDOff))
+                .accessibilityHint(
+                    ledAvailable
+                        ? "Copies temperature, brightness, deep red and the MagSafe LED into \(kind.title)"
+                        : "Copies temperature, brightness and deep red into \(kind.title)")
         }
     }
 

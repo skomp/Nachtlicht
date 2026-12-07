@@ -112,11 +112,31 @@ func kelvinValueText(_ kelvin: Double, locale: Locale) -> String {
 func deepRedValueText(_ deepRed: Double) -> String { "Deep red " + percentText(deepRed) }
 
 /// Whether the popover offers "Save to <phase>": only during an override (as Resume), and only when
-/// the hand-made values differ from the phase's at the precision the sliders show.
-func offersSaveToPhase(status: AppStatus, keepable: DisplayAdjustment?, phase: DisplayAdjustment) -> Bool {
-    guard case .override = status, let keepable else { return false }
+/// the hand-made values differ from the phase's at the precision the sliders show, or the MagSafe LED
+/// value the override sets differs from the phase's. Pass `keepableLEDOff` nil when the helper is not
+/// available (no MagSafe UI), so only the screen values count.
+func offersSaveToPhase(
+    status: AppStatus, keepable: DisplayAdjustment?, phase: DisplayAdjustment,
+    keepableLEDOff: Bool? = nil, phaseLEDOff: Bool = false
+) -> Bool {
+    guard case .override = status else { return false }
+    return keepableDiffers(keepable: keepable, phase: phase, keepableLEDOff: keepableLEDOff, phaseLEDOff: phaseLEDOff)
+}
+
+/// Whether saving would change the phase: false with nothing keepable; true when the LED value differs
+/// (`keepableLEDOff` nil counts as no LED value) or the look differs at the precision the sliders show.
+/// Also enables Settings' "Use current settings".
+func keepableDiffers(
+    keepable: DisplayAdjustment?, phase: DisplayAdjustment, keepableLEDOff: Bool?, phaseLEDOff: Bool
+) -> Bool {
+    guard let keepable else { return false }
+    if let keepableLEDOff, keepableLEDOff != phaseLEDOff { return true }
     return !sameAtDisplayedPrecision(keepable, phase)
 }
+
+/// System Settings › Keyboard, which holds "Keyboard brightness" and "Turn keyboard backlight off after
+/// inactivity" (owner confirmed). Nachtlicht never controls the keyboard light itself.
+let keyboardSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!
 
 private extension AppStatus {
     var automaticTarget: ScheduleTarget? {

@@ -28,5 +28,7 @@ struct SettingsView: View {
         .frame(width: 620, height: 560)
         // A preview must never outlive the window that started it.
         .onDisappear { model.endPreview() }
+        // The MagSafe switches appear only while the helper answers.
+        .onAppear { model.refreshMagSafeLEDAvailability() }
     }
 }

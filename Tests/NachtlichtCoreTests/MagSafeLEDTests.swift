@@ -261,10 +261,23 @@ private func tempDir() -> URL {
     @Test func keepable() {
         var s = auto()
         #expect(s.keepableMagSafeLEDOff(at: noon, calendar: berlin) == nil)
+        // A slider-only override has no LED value of its own: nothing LED-wise to keep.
         s.apply(.setKelvin(2500), at: noon)
-        #expect(s.keepableMagSafeLEDOff(at: noon, calendar: berlin) == false)
+        #expect(s.keepableMagSafeLEDOff(at: noon, calendar: berlin) == nil)
         s.apply(.setMagSafeLEDOff(true), at: noon)
         #expect(s.keepableMagSafeLEDOff(at: noon, calendar: berlin) == true)
+        s.apply(.setMagSafeLEDOff(false), at: noon)
+        #expect(s.keepableMagSafeLEDOff(at: noon, calendar: berlin) == false)
+    }
+
+    /// Leaving Night, the LED stays off until the fade ends. A slider move during that fade must not
+    /// copy "off" into Morning on Save: only an LED value the user set is kept.
+    @Test func sliderOnlySaveDuringFadeOutOfNightKeepsThePhasesLED() {
+        var s = auto()
+        s.apply(.setKelvin(3000), at: morningFadeMid)
+        #expect(s.led(morningFadeMid))
+        s.apply(.saveCurrentToProfile(.morning), at: morningFadeMid)
+        #expect(!s.config.schedule.morning.magSafeLEDOff)
     }
 
     @Test func saveCopiesTheLED() {

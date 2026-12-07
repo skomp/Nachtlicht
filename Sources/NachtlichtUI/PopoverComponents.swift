@@ -190,12 +190,14 @@ private struct MenuRowStyle: ButtonStyle {
 struct MenuRow: View {
     let title: String
     var shortcut: KeyEquivalent?
+    /// Shown at the right instead of a shortcut, e.g. "↗" for a row that opens another app.
+    var trailing: String?
     var accessibilityLabel: String?
     let action: () -> Void
 
     var body: some View {
         let button = Button(action: action) {
-            RowLabel(title: title, trailing: shortcut.map { "⌘" + String($0.character).uppercased() })
+            RowLabel(title: title, trailing: shortcut.map { "⌘" + String($0.character).uppercased() } ?? trailing)
         }
         .buttonStyle(MenuRowStyle())
         .accessibilityLabel(accessibilityLabel ?? title)

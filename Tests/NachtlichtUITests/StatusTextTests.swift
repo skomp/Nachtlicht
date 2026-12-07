@@ -160,4 +160,26 @@ struct StatusTextTests {
         #expect(!offersSaveToPhase(status: .disabled(until: nil), keepable: mine, phase: phase))
         #expect(!offersSaveToPhase(status: .exception(appName: "Photoshop"), keepable: mine, phase: phase))
     }
+
+    /// The Save row also appears when only the MagSafe LED differs from the phase's (spec goal 3).
+    @Test func saveOfferedWhenOnlyTheLEDDiffers() {
+        let phase = DisplayAdjustment(kelvin: 3300, deepRed: 0.2, brightness: 0.75)
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let o = AppStatus.override(until: t)
+        #expect(offersSaveToPhase(status: o, keepable: phase, phase: phase, keepableLEDOff: true, phaseLEDOff: false))
+        #expect(offersSaveToPhase(status: o, keepable: phase, phase: phase, keepableLEDOff: false, phaseLEDOff: true))
+        #expect(!offersSaveToPhase(status: o, keepable: phase, phase: phase, keepableLEDOff: true, phaseLEDOff: true))
+        // No LED value of its own (or no helper): only the screen values count.
+        #expect(!offersSaveToPhase(status: o, keepable: phase, phase: phase, keepableLEDOff: nil, phaseLEDOff: true))
+        #expect(!offersSaveToPhase(status: o, keepable: nil, phase: phase, keepableLEDOff: true, phaseLEDOff: false))
+        #expect(!offersSaveToPhase(status: .manual, keepable: phase, phase: phase, keepableLEDOff: true, phaseLEDOff: false))
+        // Settings' "Use current settings" uses the same comparison in any mode.
+        #expect(keepableDiffers(keepable: phase, phase: phase, keepableLEDOff: true, phaseLEDOff: false))
+        #expect(!keepableDiffers(keepable: phase, phase: phase, keepableLEDOff: nil, phaseLEDOff: true))
+        #expect(!keepableDiffers(keepable: nil, phase: phase, keepableLEDOff: true, phaseLEDOff: false))
+    }
+
+    @Test func keyboardSettingsURLIsTheOwnerConfirmedPage() {
+        #expect(keyboardSettingsURL.absoluteString == "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+    }
 }

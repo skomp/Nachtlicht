@@ -468,11 +468,14 @@ public struct AppState: Equatable, Sendable {
         return next
     }
 
-    /// The LED value "Save to <phase>" copies, as the popover's switch shows it; nil exactly when
-    /// `keepableAdjustment` is nil (nothing to keep).
+    /// The LED value "Save to <phase>" copies: in manual mode `manualMagSafeLEDOff`; in automatic mode the
+    /// LED value an active override sets (as the switch shows it), nil when nothing is keepable or no
+    /// override sets one. A slider-only override keeps nothing LED-wise, so a Save during the fade out of
+    /// Night (LED still off) does not copy "off" into the next phase. Save leaves the phase's LED on nil.
     public func keepableMagSafeLEDOff(at date: Date, calendar: Calendar) -> Bool? {
         guard keepableAdjustment(at: date, calendar: calendar) != nil else { return nil }
-        return shownMagSafeLEDOff(at: date, calendar: calendar)
+        guard config.automatic else { return config.manualMagSafeLEDOff }
+        return overrideMagSafeLEDOff(at: date)
     }
 
     /// When the state next changes by itself, if ever.
