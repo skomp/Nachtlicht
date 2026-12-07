@@ -343,3 +343,39 @@ Result:
 **89. Upgrade while running.** With Nachtlicht Extended running and tinting the screen, open a newer `.pkg` and install it. Then repeat with the app quit.
 Expected: the tint goes away during the install and comes back by itself shortly after it finishes (menu bar icon back, settings kept). With the app quit beforehand, it stays closed. The last page says the app starts again by itself if it was running.
 Result: 2026-12-06, 0.9.x test installers on the owner's Mac: the running app came back by itself after the install. Not yet checked: the app stays closed when it was quit beforehand.
+
+## MagSafe LED (Extended, with "MagSafe LED control")
+
+Watch the helper while testing: `log stream --predicate 'subsystem == "io.github.skomp.nachtlicht" AND category == "LEDHelper"'`.
+
+**90. Install option.** Install the Extended pkg once without the option, then again with Customize > MagSafe LED control ticked.
+Expected: without it, no "MagSafe" anywhere in the popover or Settings, but "Other lights" with Keyboard Light Settings… is there. With it, the popover shows a MagSafe LED switch and every profile tab shows "Turn off MagSafe LED · charging continues" (on for Night only).
+Result:
+
+**91. Switch and charging.** With MagSafe charging, turn the popover's MagSafe LED switch off.
+Expected: the LED goes dark within a second, the Mac keeps charging (`pmset -g batt` says charging), Follow schedule shows "Paused until …" with Resume; Resume brings the LED back (if the profile leaves it to macOS).
+Result:
+
+**92. Replug.** With the LED off, unplug MagSafe, wait 5 s, plug it back in.
+Expected: the LED may flash amber or green, then goes dark again within about 5 s. The log names the delay at which it rewrote `01`.
+Result:
+
+**93. Full charge.** Leave the LED off until the battery is full (amber to green), or an optimised-charging pause.
+Expected: the LED stays dark (or goes dark again within 5 s). Note what the log says.
+Result:
+
+**94. Hand back.** With the LED off: turn Nachtlicht off; turn it on; quit Nachtlicht; start it; `kill -9` it.
+Expected: off → LED back at once; on → dark again; quit → back; start → dark (if the profile wants it); kill -9 → back within a second.
+Result:
+
+**95. Fades.** Set a profile with the LED off to start in a few minutes with a long fade, then one without it after that.
+Expected: the LED goes dark at the start of the fade into the first and comes back only at the end of the fade into the second.
+Result:
+
+**96. Keyboard row.** Press Keyboard Light Settings… in both builds.
+Expected: System Settings opens on Keyboard with "Keyboard brightness".
+Result:
+
+**97. Availability on open.** Start Nachtlicht Extended, then boot out the helper (`sudo launchctl bootout system/io.github.skomp.nachtlicht.led-helper`) and open the popover; bootstrap it again and reopen the popover.
+Expected: the MagSafe switch disappears and comes back.
+Result:

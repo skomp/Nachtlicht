@@ -94,3 +94,27 @@ keyboard controls"), only a way to reach its system settings.
   helper's bundle id and Mach service name.
 - How the app detects the helper (XPC ping at launch and on popover open).
 - SF Symbols for the popover rows.
+
+## Outcome (2026-12-07, branch `feat/magsafe-led`)
+
+Built from `docs/superpowers/plans/2026-12-07-magsafe-led.md`; installed and
+tested on hardware by the owner, not by the builder (writing the SMC needs root).
+
+- Config: `magSafeLEDOff` per profile, `manualMagSafeLEDOff`, and an optional
+  LED value on an override. No schema bump: a file without the keys reads Night
+  = off, the others and Manual = system.
+- Helper: `NachtlichtLEDHelper`, Mach service and code-signing identifier
+  `io.github.skomp.nachtlicht.led-helper`. It hands the LED back at start, on
+  SIGTERM and when the last connection that wanted it off ends. After a
+  power-source notification it reads `ACLC` now, after 1 s and after 5 s, and
+  writes `01` again only when macOS changed it, logging each case (`log stream
+  --predicate 'subsystem == "io.github.skomp.nachtlicht" AND category ==
+  "LEDHelper"'`), which answers the open replug and full-charge questions.
+- It rides inside the Extended app (`Contents/Library/LaunchServices`) and
+  `build-pkg.sh` installs it from there only when "MagSafe LED control" is
+  chosen under Customize.
+- Save keeps an LED value only when the user set one (popover switch or Manual).
+  A slider-only override leaves the profile's LED as it was, so a Save during the
+  fade out of Night, when the LED is still off, does not copy "off" into
+  Morning.
+- No SF Symbols: the rows are text, like the other popover rows.

@@ -124,6 +124,10 @@ gh release create "v$V" --draft --verify-tag --title "Nachtlicht $V" \
     --notes-file "docs/releases/v$V.md" build/dist/*
 ```
 
+The Extended app carries the MagSafe LED helper (signed by `build-app.sh` with
+the app's identity), and the Extended package offers it as the optional
+"MagSafe LED control" component (off by default).
+
 Both apps are signed ad hoc by `build-app.sh` and both packages are unsigned, so
 Gatekeeper blocks the first open; the README's Install section explains Open
 Anyway. Open the draft, check the files and notes, then publish it.

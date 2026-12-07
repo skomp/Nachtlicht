@@ -117,6 +117,14 @@ stay where they are and need no migration.
 - "Turn off for" offers 15 minutes, 1 hour and Until tomorrow (next 06:00).
   While off, the sliders stay usable but dimmed; changes apply when it is on
   again.
+- Under the sliders, **Other lights** has **Keyboard Light Settings… ↗**,
+  which opens System Settings > Keyboard (keyboard brightness and "turn off
+  after inactivity"). Nachtlicht never changes the keyboard light itself.
+  With MagSafe LED control installed (Extended, see Install), the section also
+  has a **MagSafe LED** switch: on means lit, as macOS shows it; off turns the
+  LED off while charging continues. It works like the sliders: while Follow
+  schedule is on, a change is a manual override (same expiry, same Resume,
+  and "Save to <profile>" keeps it); with Follow schedule off it simply holds.
 - The safety floor defaults to 3 % and can be set from 1 % to 20 %.
 - Holding Shift while launching starts Nachtlicht disabled (this is saved).
 
@@ -136,6 +144,14 @@ into that profile, never its start or fade. Saving into the profile on screen
 ends the override; during that profile's fade, the override stays until the
 fade has finished, so the screen does not jump. The button is off when there
 is no manual override and Follow schedule is on, or when the values already match.
+With MagSafe LED control installed (Extended), each profile also has
+**Turn off MagSafe LED** ("charging continues"); it is on for Night and off for
+the others by default. The LED goes off at the start of the fade into such a
+profile and comes back at the end of the fade into one without it. Turning
+Nachtlicht off, quitting it, or a crash hands the LED back to macOS, and the
+helper switches it off again after you replug the cable while a profile wants
+it off. **Use current settings** and "Save to <profile>" also copy an LED
+setting you made in the popover.
 Moving a temperature, brightness or deep red slider of the
 profile on screen changes it directly. Moving one of another profile, or while a manual
 adjustment, a disable or an exception app is in front of the schedule, shows

@@ -27,7 +27,10 @@ Keyboard column: "yes" means a standard SwiftUI control (Tab with Full Keyboard 
 | Colour temperature slider | Color temperature | "3400 kelvin, nominal" (was "3400 Kelvin, nominal") | yes (custom slider: arrow keys when focused; VoiceOver adjustable in twentieths) | this task |
 | Brightness slider | Brightness | "37 percent" or "10 percent, floor-limited 25 percent" (was "37 %") | yes (as above) | this task |
 | Deep red slider | Deep red | "37 percent" (was "37 %") | yes (as above) | this task |
-| Save to <profile> | Save to <profile>, hint "Copies temperature, brightness and deep red into <profile>" | - | yes | popover redesign |
+| Save to <profile> | Save to <profile>, hint "Copies temperature, brightness and deep red into <profile>" ("…, deep red and the MagSafe LED into …" with the helper) | - | yes | popover redesign; MagSafe |
+| Other lights heading | "Other lights", heading | - | n/a | new (MagSafe LED) |
+| MagSafe LED switch (only with the helper) | MagSafe LED | on (lit) / off; dimmed while Nachtlicht is off, the state is still spoken | yes | new |
+| Keyboard Light Settings… ↗ | "Keyboard light settings, opens System Settings" (the ↗ is hidden from VoiceOver) | - | yes | new |
 | Turn off for (menu) | Turn off Nachtlicht for | - | yes | popover redesign (was "Disable Nachtlicht") |
 | Settings | Open settings | - | yes (⌘,) | none |
 | Quit | Quit Nachtlicht | - | yes (⌘Q) | none |
@@ -46,6 +49,8 @@ Focus order follows the visual top-to-bottom order.
 | Temperature slider | "<profile> temperature" | "3400 kelvin" (was "Temperature: 3400 K") | yes | this task |
 | Brightness slider | "<profile> brightness" | "37 percent" (was "Brightness: 37 %") | yes | this task |
 | Deep red slider | "<profile> deep red" | "37 percent" | yes | this task |
+| Turn off MagSafe LED (only with the helper) | "<profile>: turn off MagSafe LED, charging continues" | on/off | yes | new |
+| Use current settings | Use current settings, hint names the MagSafe LED with the helper | - | yes | MagSafe |
 | Start caption | text, incl. "Skipped today" | - | n/a | none |
 | Strip headline | "Today's schedule", heading | - | n/a | new |
 | Today strip | "Today's schedule: Morning from 07:00, Day from 08:16, …" | - | n/a (one element) | new; the hour axis is hidden from VoiceOver |

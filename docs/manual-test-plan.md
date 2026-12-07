@@ -124,6 +124,21 @@ and install it.
 | 65 | Performance, standard idle |
 | 72 | Standard half of the compatibility check |
 
+## Session I: MagSafe LED (about 30 min, plus a full charge)
+
+Ask Claude for an Extended `.pkg` with the helper. Install it with Customize >
+MagSafe LED control. Writing the LED needs root, so these items are the only
+test of the helper.
+
+| Order | Items | Note |
+|---|---|---|
+| 1 | 90 | Install without, then with the option |
+| 2 | 96 | Keyboard row (both builds if the standard one is installed) |
+| 3 | 91, 94 | Switch, charging, hand back |
+| 4 | 92, 97 | Replug; helper unloaded and reloaded |
+| 5 | 95 | Fades, with a profile set a few minutes ahead |
+| 6 | 93 | Full charge: leave it overnight with `log stream` running |
+
 ## Not now
 
 - **16, 48:** first launch of M2 and M3a over old configs. The builds they
