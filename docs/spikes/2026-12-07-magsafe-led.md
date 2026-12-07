@@ -109,3 +109,12 @@ Consequences for the design:
   level read while dimmed.
 - Setting through `suspendIdleDimming:true` / set / `false` works while dimmed;
   no need to wait for a keypress.
+
+### On hardware with the helper (owner, 2026-12-07, test pkg 1.0.91)
+
+- LED off from the popover: dark, charging continues.
+- Replug: the LED flashes briefly (macOS lights it), then the helper turns it
+  off again. Works as intended.
+- Quit and `kill -9`: the LED returns to system control (`ACLC` read back
+  `04`, amber, after the kill; still charging).
+- Not yet seen: charge to full (amber → green).
