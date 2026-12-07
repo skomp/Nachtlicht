@@ -83,7 +83,15 @@ func popoverHeaderLine(for status: AppStatus, target: ScheduleTarget, calendar: 
 /// The second line of the Follow schedule row during an override.
 func pausedLine(until: Date?, calendar: Calendar, locale: Locale) -> String {
     guard let until else { return "Paused by your changes" }
-    return "Paused by your changes until " + timeString(until, calendar: calendar, locale: locale)
+    return "Paused until " + timeString(until, calendar: calendar, locale: locale)
+}
+
+/// The Follow schedule card's second line when no override runs: the next profile and its start, or,
+/// with the schedule off, that the sliders hold. The card always shows a second line so that it keeps
+/// its height when "Paused until …" appears, and the sliders below it never move under the pointer.
+func scheduleCardLine(automatic: Bool, target: ScheduleTarget, calendar: Calendar, locale: Locale) -> String {
+    guard automatic else { return "The sliders stay as you set them" }
+    return "\(target.nextProfile.title) at " + timeString(target.nextTransitionStart, calendar: calendar, locale: locale)
 }
 
 /// A fraction as a whole percent, "75 %".

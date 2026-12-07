@@ -116,8 +116,18 @@ struct StatusTextTests {
     }
 
     @Test func pausedLineWithAndWithoutExpiry() {
-        #expect(pausedLine(until: at2215, calendar: calendar, locale: locale) == "Paused by your changes until 22:15")
+        #expect(pausedLine(until: at2215, calendar: calendar, locale: locale) == "Paused until 22:15")
         #expect(pausedLine(until: nil, calendar: calendar, locale: locale) == "Paused by your changes")
+    }
+
+    /// The card's second line without an override: what comes next, or why there is no schedule.
+    /// It always has text, so the card keeps its height and the sliders below never move.
+    @Test func scheduleCardLineWithoutOverride() {
+        var next = target(active: .day, to: nil, next: .evening)
+        next.nextTransitionStart = at2215
+        #expect(scheduleCardLine(automatic: true, target: next, calendar: calendar, locale: locale) == "Evening at 22:15")
+        #expect(scheduleCardLine(automatic: false, target: next, calendar: calendar, locale: locale)
+            == "The sliders stay as you set them")
     }
 
     @Test func brightnessValueText() {

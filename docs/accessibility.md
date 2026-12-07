@@ -21,7 +21,7 @@ Keyboard column: "yes" means a standard SwiftUI control (Tab with Full Keyboard 
 | On/off switch (header) | Nachtlicht | on/off | yes | popover redesign: replaces the Enable / Disable menu's "Indefinitely" |
 | Header line | text: the profile, "Off until 22:15", "Paused while <app> is in front" | - | n/a | none |
 | Follow schedule switch | Follow schedule (was "Automatic") | on/off | yes | popover redesign |
-| Paused line | text "Paused by your changes until 21:30" | - | n/a | popover redesign |
+| Paused line | text "Paused until 21:30" (else the next profile, e.g. "Night at 22:00") | - | n/a | popover redesign |
 | Resume | Resume schedule | - | yes | none |
 | Display row (menu) | Display to adjust | selected name | yes | popover redesign: a menu row instead of a picker |
 | Colour temperature slider | Color temperature | "3400 kelvin, nominal" (was "3400 Kelvin, nominal") | yes (custom slider: arrow keys when focused; VoiceOver adjustable in twentieths) | this task |

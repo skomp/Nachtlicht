@@ -157,7 +157,7 @@ before wake time); Settings then shows "Skipped today (…)". The rules are in
 ### Manual overrides
 
 While Follow schedule is on, moving a slider creates a manual override. The
-popover then says "Paused by your changes until …" under Follow schedule, with
+popover then says "Paused until …" under Follow schedule, with
 a Resume button, and offers "Save to <profile>" to keep the values in the
 profile on screen. The override lasts until the next profile, 1 h, 3 h, or
 until you press Resume; General settings chooses which. "Until the next profile"

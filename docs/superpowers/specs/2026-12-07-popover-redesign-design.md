@@ -25,8 +25,13 @@ The popover must not get overwhelming.
 3. **"Follow schedule"** switch row (renamed from "Automatic" everywhere in
    the app; Settings > General has no such toggle, and the Displays tab's
    renderer choice "Automatic" is a different thing and stays). During an override the row's card
-   shows a second line: "Paused by your changes until 21:30" and a grey
-   **Resume** pill (today's "Resume schedule").
+   shows a second line: "Paused until 21:30" and a grey
+   **Resume** pill (today's "Resume schedule"). **The second line is always
+   there** (owner, after testing the build): without an override it names the
+   next profile ("Night at 22:00"), with the schedule off "The sliders stay as
+   you set them". Its height is fixed, so the sliders below never move when an
+   override starts in the middle of a drag. Anything that appears or
+   disappears goes below the sliders.
 4. **Section "Screen":**
    - With Sync off and more than one display online: a **Display ›** row that
      picks the display the sliders edit (today's picker).

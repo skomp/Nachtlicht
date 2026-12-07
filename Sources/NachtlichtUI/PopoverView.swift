@@ -33,7 +33,7 @@ struct PopoverView: View {
 
             Divider().padding(.horizontal, popoverInset).padding(.vertical, 6)
 
-            followScheduleCard(status: status)
+            followScheduleCard(status: status, target: target)
 
             screenSection(disabled: disabled, status: status)
 
@@ -96,24 +96,36 @@ struct PopoverView: View {
         .padding(.top, 8)
     }
 
-    /// The Follow schedule switch; during an override, "Paused by your changes" and Resume under it.
-    private func followScheduleCard(status: AppStatus) -> some View {
+    /// The Follow schedule switch with a second line of fixed height: during an override "Paused until …"
+    /// and Resume, otherwise the next profile. The fixed height keeps the sliders below from moving when an
+    /// override starts in the middle of a drag.
+    private func followScheduleCard(status: AppStatus, target: ScheduleTarget) -> some View {
         SwitchRow(
             title: "Follow schedule",
             isOn: Binding(get: { model.state.config.automatic }, set: { model.send(.setAutomatic($0)) })
         ) {
-            if case .override(let until) = status {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                if case .override(let until) = status {
                     Text(pausedLine(until: until, calendar: model.calendar, locale: locale))
                         .font(.system(size: 12))
                         .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     PillButton(title: "Resume", accessibilityLabel: "Resume schedule") {
                         model.send(.resumeSchedule)
                     }
+                } else {
+                    Text(scheduleCardLine(
+                        automatic: model.state.config.automatic, target: target,
+                        calendar: model.calendar, locale: locale))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
             }
+            .frame(height: 22)
         }
         .padding(.horizontal, popoverInset)
         .padding(.vertical, 6)
