@@ -85,17 +85,21 @@ checkout, with a 30 minute limit.
    alone on the self-hosted runner. The job stops at once, before checkout, if
    any of the seven secrets is empty, and names the empty ones.
 3. The job runs the quality gate, signs both apps with a temporary keychain,
-   notarizes and staples `Nachtlicht-Extended-<version>.pkg`, writes its
-   `.sha256`, and creates a **draft** GitHub Release with both files. The
-   keychain search list is restored and the temporary keychain deleted at the
-   end, even on failure.
+   builds, notarizes and staples `Nachtlicht-<version>.pkg` and
+   `Nachtlicht-Extended-<version>.pkg`, writes a `.sha256` for each, and
+   creates a **draft** GitHub Release with the four files. The keychain search
+   list is restored and the temporary keychain deleted at the end, even on
+   failure.
    Deviation from spec section 6.3 ("notarize and staple the Extended app"):
    the `.pkg`, not the `.app`, is notarized and stapled. The notarization of
    the package covers the signature of the app nested inside it, and apps
    installed by Installer carry no quarantine attribute, so Gatekeeper does not
    assess them again at first launch.
-4. The sandboxed standard app is **not** attached to the release. It is a
-   workflow artifact (`Nachtlicht-<version>-standard`, kept 7 days).
+4. Both builds are released. This overrides the M4 spec
+   (`docs/superpowers/specs/2026-12-06-m4-hardening-design.md`), which kept the
+   sandboxed standard app off GitHub Releases; the owner decided on
+   2026-12-07 that every release ships an installer for each build.
+   `build-pkg.sh` picks the flavour from the app's `CFBundleIdentifier`.
 5. Open the draft, check the files and notes, then publish it.
 
 If `gh release create` fails because a draft for the tag already exists, delete
@@ -113,14 +117,14 @@ bash scripts/build-app.sh --flavour standard --version "$V"
 bash scripts/build-app.sh --flavour extended --version "$V"
 bash scripts/check-private-api.sh build/Nachtlicht.app
 mkdir -p build/dist
-ditto -c -k --keepParent build/Nachtlicht.app "build/dist/Nachtlicht-$V.zip"
+bash scripts/build-pkg.sh build/Nachtlicht.app "$V" --out build/dist
 bash scripts/build-pkg.sh "build/Nachtlicht Extended.app" "$V" --out build/dist
 (cd build/dist && for f in *; do shasum -a 256 "$f" > "$f.sha256"; done)
 gh release create "v$V" --draft --verify-tag --title "Nachtlicht $V" \
     --notes-file "docs/releases/v$V.md" build/dist/*
 ```
 
-Both apps are signed ad hoc by `build-app.sh` and the package is unsigned, so
+Both apps are signed ad hoc by `build-app.sh` and both packages are unsigned, so
 Gatekeeper blocks the first open; the README's Install section explains Open
 Anyway. Open the draft, check the files and notes, then publish it.
 

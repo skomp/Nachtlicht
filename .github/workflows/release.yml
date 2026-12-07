@@ -123,14 +123,19 @@ jobs:
           set -euo pipefail
           umask 077
           printf '%s' "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-          pkg=$(bash scripts/build-pkg.sh "build/Nachtlicht Extended.app" "$VERSION" \
-            --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --out "$RUNNER_TEMP/dist" | tail -n 1)
-          NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8" bash scripts/notarize.sh "$pkg"
+          for app in "build/Nachtlicht.app" "build/Nachtlicht Extended.app"; do
+            pkg=$(bash scripts/build-pkg.sh "$app" "$VERSION" \
+              --sign "$DEVELOPER_ID_INSTALLER_IDENTITY" --out "$RUNNER_TEMP/dist" | tail -n 1)
+            NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8" bash scripts/notarize.sh "$pkg"
+          done
 
       - name: Checksum
         run: |
           set -euo pipefail
-          (cd "$RUNNER_TEMP/dist" && shasum -a 256 "Nachtlicht-Extended-$VERSION.pkg" > "Nachtlicht-Extended-$VERSION.pkg.sha256")
+          cd "$RUNNER_TEMP/dist"
+          for f in "Nachtlicht-$VERSION.pkg" "Nachtlicht-Extended-$VERSION.pkg"; do
+            shasum -a 256 "$f" > "$f.sha256"
+          done
 
       - name: Draft release
         env:
@@ -138,20 +143,12 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$TAG" --draft --verify-tag \
-            --title "Nachtlicht Extended $VERSION" \
-            --notes "Nachtlicht Extended $VERSION, signed and notarized. See the Install section of the README for installation and the checksum." \
+            --title "Nachtlicht $VERSION" \
+            --notes "Nachtlicht $VERSION, signed and notarized: the standard and the Extended installer. See the Install section of the README for installation and the checksums." \
+            "$RUNNER_TEMP/dist/Nachtlicht-$VERSION.pkg" \
+            "$RUNNER_TEMP/dist/Nachtlicht-$VERSION.pkg.sha256" \
             "$RUNNER_TEMP/dist/Nachtlicht-Extended-$VERSION.pkg" \
             "$RUNNER_TEMP/dist/Nachtlicht-Extended-$VERSION.pkg.sha256"
-
-      - name: Package standard app
-        run: ditto -c -k --keepParent build/Nachtlicht.app "$RUNNER_TEMP/Nachtlicht-$VERSION-standard.zip"
-
-      - name: Upload standard app artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Nachtlicht-${{ env.VERSION }}-standard
-          path: ${{ runner.temp }}/Nachtlicht-${{ env.VERSION }}-standard.zip
-          retention-days: 7
 
       - name: Cleanup
         if: always()

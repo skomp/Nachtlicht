@@ -69,7 +69,12 @@ files.each do |f|
     p8 = steps.find { |s| s["run"].to_s.include?("notary.p8") && s["run"].to_s.include?("NOTARY_KEY_P8") }
     check(p8 && p8["run"].to_s =~ /base64 --decode > "\$RUNNER_TEMP\/notary\.p8"/, "release.yml: NOTARY_KEY_P8 must be base64-decoded into notary.p8")
     check(steps.count { |s| s["run"].to_s.include?("gh release create") } == 1, "release.yml: exactly one gh release create")
-    check(steps.none? { |s| s["run"].to_s =~ /gh release create[^\n]*(standard|Nachtlicht\.app)/ }, "release.yml: standard app must not be attached")
+    draft = steps.find { |s| s["run"].to_s.include?("gh release create") } || {}
+    %w[Nachtlicht-$VERSION.pkg Nachtlicht-Extended-$VERSION.pkg].each do |f|
+      check(draft["run"].to_s.include?("$RUNNER_TEMP/dist/#{f}\""), "release.yml: draft release must attach #{f}")
+      check(draft["run"].to_s.include?("$RUNNER_TEMP/dist/#{f}.sha256\""), "release.yml: draft release must attach #{f}.sha256")
+    end
+    check(draft["run"].to_s !~ /\.app|\.zip/, "release.yml: attach installer packages only, no .app or .zip")
   end
 end
 

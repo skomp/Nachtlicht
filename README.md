@@ -29,28 +29,19 @@ yet), so macOS blocks the first open. Every file has a `.sha256` next to it;
 check a download in the folder that holds both files with
 `shasum -a 256 -c <file>.sha256`.
 
-### Nachtlicht (standard)
+### Installing either build
 
-1. Download `Nachtlicht-<version>.zip` from GitHub Releases and open it.
-2. Move `Nachtlicht.app` to `/Applications`.
-3. Open it. macOS says it cannot verify the app. Press Done.
-4. Open System Settings > Privacy & Security, scroll to "Nachtlicht was
-   blocked", press Open Anyway and confirm. Alternatively, in Terminal:
-   `xattr -dr com.apple.quarantine /Applications/Nachtlicht.app`
-5. A menu bar icon appears.
-
-### Nachtlicht Extended
-
-1. Download `Nachtlicht-Extended-<version>.pkg` from GitHub Releases.
+1. Download `Nachtlicht-<version>.pkg` (standard) or
+   `Nachtlicht-Extended-<version>.pkg` from GitHub Releases.
 2. Open it. macOS says it cannot verify the package. Press Done.
 3. Open System Settings > Privacy & Security, press Open Anyway next to the
    package and confirm. Follow the installer steps. It installs
-   `/Applications/Nachtlicht Extended.app`.
-4. Start Nachtlicht Extended from Applications. A menu bar icon appears.
+   `/Applications/Nachtlicht.app` or `/Applications/Nachtlicht Extended.app`.
+4. Start the app from Applications. A menu bar icon appears.
 
-If Nachtlicht Extended is running, the installer quits it first, which
-restores the backlight and colours, and starts it again when the install is
-done. If it cannot quit within 10 s, the install fails. The installer window
+If the app is running, the installer quits it first, which restores the
+colours (and, for Extended, the backlight), and starts it again when the
+install is done. If it cannot quit within 10 s, the install fails. The installer window
 shows only a generic failure; the reason is in `/var/log/install.log`. Quit
 the app and install again.
 
@@ -73,6 +64,7 @@ stay where they are and need no migration.
 3. Delete `~/Library/Application Support/Nachtlicht/` (the standard build:
    `~/Library/Containers/io.github.skomp.nachtlicht/`).
 4. Optional, to clear the installer record:
+   `pkgutil --forget io.github.skomp.nachtlicht.pkg` (standard) or
    `pkgutil --forget io.github.skomp.nachtlicht.extended.pkg`
 
 ## Recovering a dark screen
