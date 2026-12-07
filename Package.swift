@@ -13,7 +13,7 @@ let package = Package(
         .target(name: "NachtlichtCore"),
         .target(name: "NachtlichtPlatform", dependencies: ["NachtlichtCore"]),
         .target(name: "NachtlichtUI", dependencies: ["NachtlichtCore", "NachtlichtPlatform"]),
-        .target(name: "NachtlichtExtended", dependencies: ["NachtlichtCore"]),
+        .target(name: "NachtlichtExtended", dependencies: ["NachtlichtCore", "NachtlichtLEDShared"]),
         .target(name: "NachtlichtLEDShared"),
         .target(name: "CSMC", linkerSettings: [.linkedFramework("IOKit")]),
         .executableTarget(name: "NachtlichtLEDHelper", dependencies: ["NachtlichtLEDShared", "CSMC"]),

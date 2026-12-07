@@ -71,6 +71,7 @@ extension AppModel {
         guard !isExiting else { return }
         updateAmbientTimer()
         updatePin(now: now)
+        updateMagSafeLED(now: now)
     }
 
     /// Ends the pin at once and saves. Called on quit (signal or normal termination). Idempotent.
@@ -82,7 +83,36 @@ extension AppModel {
         cancelPreviewTimer()
         state.preview = nil
         endPinImmediately()
+        sendMagSafeLEDOff(false)  // the helper also hands back when this process's connection ends
         flushPendingSave()
+    }
+
+    // MARK: MagSafe LED
+
+    /// True while the helper answers: the popover and Settings show the MagSafe controls only then.
+    public var magSafeLEDAvailable: Bool { magSafeLED?.isAvailable ?? false }
+
+    /// Pings the helper. Called at launch and whenever the popover or Settings opens.
+    public func refreshMagSafeLEDAvailability() { magSafeLED?.refreshAvailability() }
+
+    /// The popover switch's value (true = off): what applies when enabled, like the sliders while disabled.
+    public var displayedMagSafeLEDOff: Bool {
+        _ = lastEvaluated  // observe timer refreshes explicitly
+        var enabled = state
+        enabled.config.disabledUntil = nil
+        enabled.config.disabledIndefinitely = false
+        return enabled.magSafeLEDOff(at: clock(), calendar: calendar)
+    }
+
+    /// Sends the wanted LED state when it changed. Called after every apply.
+    func updateMagSafeLED(now: Date) {
+        sendMagSafeLEDOff(state.magSafeLEDOff(at: now, calendar: calendar))
+    }
+
+    private func sendMagSafeLEDOff(_ off: Bool) {
+        guard let magSafeLED, lastSentMagSafeLEDOff != off else { return }
+        lastSentMagSafeLEDOff = off
+        magSafeLED.setOff(off)
     }
 
     // MARK: Ambient light

@@ -457,6 +457,17 @@ public struct AppState: Equatable, Sendable {
         return candidates.lazy.compactMap { $0?.magSafeLEDOff }.first
     }
 
+    /// While a global override hides the schedule's updates, the LED may still follow the schedule (an
+    /// override without an LED value): the next fade start or fade end at which the shown LED changes.
+    private func nextScheduledLEDChange(after date: Date, calendar: Calendar) -> Date? {
+        let target = Schedule.target(at: date, schedule: config.schedule, calendar: calendar)
+        let next = target.currentFadeEnd ?? target.nextTransitionStart
+        guard next > date,
+            shownMagSafeLEDOff(at: next, calendar: calendar) != shownMagSafeLEDOff(at: date, calendar: calendar)
+        else { return nil }
+        return next
+    }
+
     /// The LED value "Save to <phase>" copies, as the popover's switch shows it; nil exactly when
     /// `keepableAdjustment` is nil (nothing to keep).
     public func keepableMagSafeLEDOff(at date: Date, calendar: Calendar) -> Bool? {
@@ -477,6 +488,10 @@ public struct AppState: Equatable, Sendable {
         }
         if config.automatic, override == nil, !disabled {
             candidates.append(Schedule.target(at: date, schedule: config.schedule, calendar: calendar).nextUpdate)
+        } else if config.automatic, override != nil, !disabled,
+            let change = nextScheduledLEDChange(after: date, calendar: calendar)
+        {
+            candidates.append(change)
         }
         return candidates.min()
     }

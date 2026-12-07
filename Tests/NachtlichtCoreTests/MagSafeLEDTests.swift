@@ -292,3 +292,33 @@ private func tempDir() -> URL {
         #expect(s.config.schedule.morning.magSafeLEDOff)
     }
 }
+
+@Suite struct MagSafeLEDEvaluationTests {
+    /// A slider-only override hides the schedule's next update, but the LED still follows the schedule:
+    /// the next evaluation is the start of the Night fade, where the LED goes off.
+    @Test func sliderOverrideWakesAtTheLEDChange() {
+        var s = auto()
+        s.apply(.setKelvin(3000), at: at(21, 30))
+        #expect(s.nextEvaluationDate(after: at(21, 30), calendar: berlin) == nightFadeStart)
+    }
+
+    @Test func overrideWithItsOwnLEDValueKeepsItsExpiry() throws {
+        var s = auto()
+        s.apply(.setMagSafeLEDOff(false), at: at(21, 30))
+        let expiry = try #require(s.config.override?.expiresAt)
+        #expect(s.nextEvaluationDate(after: at(21, 30), calendar: berlin) == expiry)
+    }
+
+    @Test func inFadeOutOfNightWakesAtTheFadeEnd() {
+        var s = auto()
+        s.apply(.setKelvin(3000), at: morningFadeMid)
+        #expect(s.nextEvaluationDate(after: morningFadeMid, calendar: berlin) == morningFadeEnd)
+    }
+
+    @Test func noLEDChangeAddsNothing() throws {
+        var s = auto()
+        s.apply(.setKelvin(3000), at: noon)
+        let expiry = try #require(s.config.override?.expiresAt)
+        #expect(s.nextEvaluationDate(after: noon, calendar: berlin) == expiry)
+    }
+}

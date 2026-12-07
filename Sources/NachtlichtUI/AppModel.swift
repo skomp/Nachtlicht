@@ -87,6 +87,10 @@ public final class AppModel {
     @ObservationIgnored let ambient: AmbientLightSource?
     /// nil in the standard build: no flicker mode and no backlight watching.
     @ObservationIgnored let backlight: BacklightControl?
+    /// nil in the standard build, and in the Extended build it may be unavailable (helper not installed).
+    @ObservationIgnored let magSafeLED: MagSafeLEDControl?
+    /// The LED value last sent to the helper; nil before the first apply.
+    @ObservationIgnored var lastSentMagSafeLEDOff: Bool?
     /// Arms the ambient, fade, settle and polling timers. Tests replace it before `start()`.
     @ObservationIgnored var scheduler: any TimerScheduler = DispatchTimerScheduler()
     /// The last finite sensor reading, for the readout. Observable.
@@ -142,8 +146,10 @@ public final class AppModel {
         startDisabled: Bool,
         animationDuration: TimeInterval = 0.6,
         ambient: AmbientLightSource? = nil,
-        backlight: BacklightControl? = nil
+        backlight: BacklightControl? = nil,
+        magSafeLED: MagSafeLEDControl? = nil
     ) {
+        self.magSafeLED = magSafeLED
         self.store = store
         self.output = output
         self.clock = clock
@@ -233,6 +239,7 @@ public final class AppModel {
     public func start() {
         started = true
         refreshOnlineDisplays()
+        refreshMagSafeLEDAvailability()  // the launch ping
         applyAndSchedule(now: clock(), mode: .immediate)
     }
 
@@ -453,7 +460,9 @@ public final class AppModel {
     /// Order matters: the emergency hotkey is registered before the first adjustment is applied.
     /// The Extended app passes its providers; it must create at most one `DisplayServicesBacklight`.
     @MainActor
-    public static func makeLive(ambient: AmbientLightSource? = nil, backlight: BacklightControl? = nil) -> AppModel {
+    public static func makeLive(
+        ambient: AmbientLightSource? = nil, backlight: BacklightControl? = nil, magSafeLED: MagSafeLEDControl? = nil
+    ) -> AppModel {
         let shift = Lifecycle.isShiftHeldNow
         // With every display on gamma, RoutedOutput only forwards to the gamma output and creates no window.
         let output = RoutedOutput(gamma: GammaTableOutput(), overlay: OverlayOutput())
@@ -462,7 +471,8 @@ public final class AppModel {
             .appendingPathComponent("Nachtlicht")
         let model = AppModel(
             store: ConfigStore(directory: directory), output: output,
-            calendar: .autoupdatingCurrent, startDisabled: shift, ambient: ambient, backlight: backlight)
+            calendar: .autoupdatingCurrent, startDisabled: shift, ambient: ambient, backlight: backlight,
+            magSafeLED: magSafeLED)
         model.menuBarDisplayID = { DisplayRegistry.menuBarDisplayID() }
         let center = HotKeyCenter { [weak model] action in model?.handleShortcut(action) }
         // The registrar owns the centre for the app's lifetime; the centre holds the model weakly.
