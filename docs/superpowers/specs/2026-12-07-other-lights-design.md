@@ -5,6 +5,12 @@ Measurements: `docs/spikes/2026-12-07-magsafe-led.md`. Mockups
 (`.superpowers/brainstorm/94974-1796659326/content/`): `profile-lights.html`
 (option A), `popover-final.html` ("Other lights").
 
+> **Revised 2026-12-07 (owner): MagSafe only.** No keyboard controls: the
+> owner keeps the keyboard in System Settings. Nachtlicht offers only a
+> button that opens System Settings › Keyboard (placement: owner's pick of
+> `keyboard-link.html`). Every keyboard rule below is superseded; the
+> keyboard measurements stay in the spike doc for reference.
+
 ## Intent (owner)
 
 The screen is not the only light at night. The MagSafe LED is "extremely
