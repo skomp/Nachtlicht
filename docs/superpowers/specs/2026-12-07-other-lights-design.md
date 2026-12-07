@@ -7,8 +7,11 @@ Measurements: `docs/spikes/2026-12-07-magsafe-led.md`. Mockups
 
 > **Revised 2026-12-07 (owner): MagSafe only.** No keyboard controls: the
 > owner keeps the keyboard in System Settings. Nachtlicht offers only a
-> button that opens System Settings › Keyboard (placement: owner's pick of
-> `keyboard-link.html`). Every keyboard rule below is superseded; the
+> button that opens System Settings › Keyboard: a menu row "Keyboard Light
+> Settings… ↗" in the popover's "Other lights" section, under the MagSafe
+> switch (owner: not in Settings › Schedule, which would imply it is
+> scheduled). Both builds; without the MagSafe option it is the section's
+> only row. Every keyboard rule below is superseded; the
 > keyboard measurements stay in the spike doc for reference.
 
 ## Intent (owner)
