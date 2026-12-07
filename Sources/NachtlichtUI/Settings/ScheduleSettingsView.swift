@@ -55,9 +55,32 @@ func anchor(switchingTo choice: AnchorChoice, from current: NachtlichtCore.Ancho
     }
 }
 
+/// The last row of a schedule tab: the look the popover's faders show, rounded like the faders.
+func onScreenNowText(_ a: DisplayAdjustment) -> String {
+    "On screen now: \(Int(a.kelvin.rounded())) K · \(Int((a.brightness * 100).rounded())) % · "
+        + "\(Int((a.deepRed * 100).rounded())) %"
+}
+
+/// A schedule tab's title: the phase, marked while it is "now" or previewed. The native tab control
+/// drops images, so the marker is text.
+func scheduleTabTitle(_ kind: ProfileKind, now: ProfileKind, previewing: ProfileKind?) -> String {
+    let title = profileHeader(kind, previewing: previewing)
+    return kind == now ? title + " · now" : title
+}
+
+/// Whether two looks read the same on the faders: kelvin, brightness percent and deep-red percent,
+/// each rounded. "Use current settings" is disabled when it would change nothing visible.
+func sameAtDisplayedPrecision(_ a: DisplayAdjustment, _ b: DisplayAdjustment) -> Bool {
+    a.kelvin.rounded() == b.kelvin.rounded()
+        && (a.brightness * 100).rounded() == (b.brightness * 100).rounded()
+        && (a.deepRed * 100).rounded() == (b.deepRed * 100).rounded()
+}
+
 struct ScheduleSettingsView: View {
     let model: AppModel
     @Environment(\.locale) private var locale
+    /// The selected tab; set to the phase that is "now" when the view appears. Not saved.
+    @State private var selectedTab: ProfileKind = .day
 
     private var schedule: ScheduleConfig { model.state.config.schedule }
 
@@ -92,11 +115,19 @@ struct ScheduleSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            ForEach(ProfileKind.allCases, id: \.self) { kind in
-                profileSection(kind, starts: starts, now: now)
+            Section {
+                let nowKind = model.nowProfile
+                TabView(selection: $selectedTab) {
+                    ForEach(ProfileKind.allCases, id: \.self) { kind in
+                        profileRows(kind, starts: starts, now: now)
+                            .tabItem { Text(scheduleTabTitle(kind, now: nowKind, previewing: model.state.preview)) }
+                            .tag(kind)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
+        .onAppear { selectedTab = model.nowProfile }
         // A sticky banner that slides in from the bottom while a preview runs. As a safe-area inset
         // it takes room from the bottom of the scroll area, so it never shifts the sliders above it.
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -111,13 +142,14 @@ struct ScheduleSettingsView: View {
         .animation(.easeOut(duration: 0.25), value: model.state.preview)
     }
 
+    /// One tab's rows: today's rows of the phase, then "On screen now" with "Use current settings".
     @ViewBuilder
-    private func profileSection(
+    private func profileRows(
         _ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date
     ) -> some View {
         let settings = schedule[kind]
         let resolved = starts.first { $0.kind == kind }?.start
-        Section {
+        Form {
             Picker(
                 "Starts at",
                 selection: Binding(
@@ -210,12 +242,16 @@ struct ScheduleSettingsView: View {
                 model.send(.setProfile(kind, new))
                 model.editedProfileLook(kind)
             }
-        } header: {
-            // Extra space above each phase so the three groups of sliders read apart.
-            Text(profileHeader(kind, previewing: model.state.preview))
-                .font(.system(size: NSFont.systemFontSize + 2, weight: .bold))
-                .padding(.top, 18)
-                .accessibilityAddTraits(.isHeader)
+
+            let keepable = model.keepableAdjustment
+            HStack {
+                Text(onScreenNowText(model.displayedAdjustment))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Use current settings") { model.send(.saveCurrentToProfile(kind)) }
+                    .disabled(keepable.map { sameAtDisplayedPrecision($0, settings.adjustment) } ?? true)
+                    .accessibilityHint("Copies temperature, brightness and deep red into \(kind.title)")
+            }
         }
     }
 

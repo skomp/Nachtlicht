@@ -159,3 +159,35 @@ struct ComboValidationTests {
         ])
     }
 }
+
+struct UseCurrentSettingsTests {
+    @Test func onScreenNowTextRoundsLikeTheFaders() {
+        let a = DisplayAdjustment(kelvin: 2203.6, deepRed: 0.049, brightness: 0.604)
+        #expect(onScreenNowText(a) == "On screen now: 2204 K · 60 % · 5 %")
+    }
+
+    @Test func sameAtDisplayedPrecisionComparesRoundedValues() {
+        let a = DisplayAdjustment(kelvin: 2203.6, deepRed: 0.049, brightness: 0.604)
+        var b = a
+        b.brightness = 0.596
+        #expect(sameAtDisplayedPrecision(a, b))
+        b.brightness = 0.594
+        #expect(!sameAtDisplayedPrecision(a, b))
+        var k = a
+        k.kelvin = 2204.4
+        #expect(sameAtDisplayedPrecision(a, k))
+        k.kelvin = 2204.6
+        #expect(!sameAtDisplayedPrecision(a, k))
+        var d = a
+        d.deepRed = 0.061
+        #expect(!sameAtDisplayedPrecision(a, d))
+    }
+}
+
+struct ScheduleTabTitleTests {
+    @Test func marksNowAndPreview() {
+        #expect(scheduleTabTitle(.night, now: .night, previewing: nil) == "Night · now")
+        #expect(scheduleTabTitle(.day, now: .night, previewing: nil) == "Day")
+        #expect(scheduleTabTitle(.day, now: .night, previewing: .day) == "Day · previewing")
+    }
+}

@@ -185,6 +185,18 @@ public final class AppModel {
         return state.status(at: clock(), calendar: calendar)
     }
 
+    /// The schedule phase that is "now" (inside a fade, the phase faded into), for the Schedule tabs.
+    public var nowProfile: ProfileKind {
+        _ = lastEvaluated  // observe timer refreshes explicitly
+        return state.nowProfile(at: clock(), calendar: calendar)
+    }
+
+    /// The hand-made look "Use current settings" would copy, or nil when there is none.
+    public var keepableAdjustment: DisplayAdjustment? {
+        _ = lastEvaluated  // observe timer refreshes explicitly
+        return state.keepableAdjustment(at: clock(), calendar: calendar)
+    }
+
     /// Whether the app is disabled at the injected clock, for the popover and the menu bar icon.
     public var isDisabledNow: Bool {
         _ = lastEvaluated  // observe timer refreshes explicitly
