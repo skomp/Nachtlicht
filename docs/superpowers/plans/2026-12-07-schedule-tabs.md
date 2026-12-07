@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-07-schedule-tabs-design.md` (read it; this plan argues from it).
 
+**Outcome note (2026-12-07):** Task 2's `TabView` showed no tab bar inside the form in the real app; commit `b0eb8a6` replaced it with a segmented control on the card's edge (spec, "Approaches"). The plan text below is kept as written.
+
 **Out of scope here:** the popover's "Save to <phase>" button (goal 4 of the spec). It waits for a popover redesign that is still being decided. Do not touch `PopoverView.swift`.
 
 ## Global Constraints

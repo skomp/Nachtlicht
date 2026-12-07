@@ -84,7 +84,7 @@ struct ScheduleSettingsView: View {
 
     /// How far the segmented control reaches down onto the phase card: about half its height, so it
     /// sits on the card's top edge like a tab view's control on its box border.
-    private static let tabOverlap: CGFloat = 12
+    private static let tabOverlap: CGFloat = 18
 
     private var schedule: ScheduleConfig { model.state.config.schedule }
 

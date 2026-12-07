@@ -103,16 +103,22 @@ as a phase's settings, from Settings and from the popover.
 
 ## Approaches
 
-- **Chosen: SwiftUI `TabView`** inside the Schedule form. On macOS it draws
-  the native tab view (control on the border of a bordered box), which is the
-  look the owner picked (mockup option 1 of "Tabs that belong to the panel").
-  Least code.
-- **Fallback: a segmented `Picker` laid onto a custom bordered box.** Full
-  control over spacing, swatch and marker, but more code and an imitation of
-  the system look. Use it only if `TabView` renders badly inside the grouped
-  form (sizing, padding, a double background); decide from a screenshot.
-- If native tab labels refuse a swatch or a dot, put the marker in the label
-  text ("Night · now") instead of switching to the fallback for decoration.
+- **First choice, measured and dropped: SwiftUI `TabView`** inside the
+  Schedule form. In the real app on macOS 26 (owner's screenshot,
+  2026-12-07) a `TabView` inside a `Section` of the grouped `Form` draws
+  **no tab bar at all**, only the selected tab's content. Moving it out of
+  the form would mean rebuilding the page's scrolling. (Renders made with
+  `ImageRenderer` are no evidence either way: it does not draw AppKit-backed
+  controls such as tab views and segmented controls.)
+- **Chosen: the native segmented control** (`Picker`, `.segmented`) as the
+  `header:` of the phase card's `Section`, centred and offset down by 18 pt
+  so it sits on the card's top edge like a tab view's control; the first row
+  gets the same top padding. It is a real macOS control, readable in light
+  and dark mode, stays inside the form, and the rows keep the grouped
+  full-width layout. The overlap was tuned with the owner (12 pt touched the
+  edge only).
+- The control shows text only, so the "now" marker is text ("Evening · now")
+  and there is no colour swatch.
 - **Rejected: the strip as the tab bar** (click a segment). Segments change
   width with the seasons and a skipped phase has none.
 - **Rejected: folder tabs, and a phase list beside the editor.** Less native;
@@ -120,7 +126,8 @@ as a phase's settings, from Settings and from the popover.
 
 ## Decided by the owner
 
-- Tabs, native macOS tab-view look (option 1).
+- Tabs on the panel edge, native look (option 1); realised as a segmented
+  control after the TabView finding above.
 - "Use current settings" in each tab and a single popover button.
 - The popover button goes under the faders (option B), grey, not blue.
 - The Settings button works only with an override or in Manual mode.
