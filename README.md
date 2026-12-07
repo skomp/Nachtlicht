@@ -83,8 +83,8 @@ check a download in the folder that holds both files with
    `/Applications/Nachtlicht.app` or `/Applications/Nachtlicht Extended.app`.
 4. Start the app from Applications. A menu bar icon appears.
 
-The Extended installer has one option, off by default: press **Customize** and
-tick **MagSafe LED control** to let Nachtlicht turn the MagSafe LED off at
+The Extended installer has one option, off by default: on its "Installation Type"
+step, tick **MagSafe LED control** to let Nachtlicht turn the MagSafe LED off at
 night while charging continues. It installs a small helper that runs as root
 (`/Library/PrivilegedHelperTools/io.github.skomp.nachtlicht.led-helper` and its
 launch daemon `/Library/LaunchDaemons/io.github.skomp.nachtlicht.led-helper.plist`).

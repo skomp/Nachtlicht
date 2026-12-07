@@ -348,7 +348,7 @@ Result: 2026-12-06, 0.9.x test installers on the owner's Mac: the running app ca
 
 Watch the helper while testing: `log stream --predicate 'subsystem == "io.github.skomp.nachtlicht" AND category == "LEDHelper"'`.
 
-**90. Install option.** Install the Extended pkg once without the option, then again with Customize > MagSafe LED control ticked.
+**90. Install option.** Install the Extended pkg once without the option, then again with "MagSafe LED control" ticked on the "Installation Type" step.
 Expected: without it, no "MagSafe" anywhere in the popover or Settings, but "Other lights" with Keyboard Light Settings… is there. With it, the popover shows a MagSafe LED switch and every profile tab shows "Turn off MagSafe LED · charging continues" (on for Night only).
 Result:
 

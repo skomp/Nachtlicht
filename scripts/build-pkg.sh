@@ -112,7 +112,7 @@ if [[ "$flavour" == extended ]]; then
     pkgbuild --root "$hstage" --install-location / --ownership recommended --scripts "$tmp/helper-scripts" \
         --identifier "$helper_pkg_id" --version "$version" \
         "$tmp/packages/led-helper.pkg" >/dev/null
-    customize=allow
+    customize=always
     app_choice_attrs=' enabled="false" selected="true"'  # the app cannot be deselected
     helper_outline='        <line choice="led-helper"/>'
     helper_choice="    <choice id=\"led-helper\" title=\"MagSafe LED control\" description=\"Turns the MagSafe LED off at night while charging continues. Installs a small helper that runs as root.\" start_selected=\"false\">

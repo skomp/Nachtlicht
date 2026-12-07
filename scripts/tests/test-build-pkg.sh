@@ -88,7 +88,7 @@ assert_eq "$label" "$ident" "helper code-signing identifier"
 [ ! -e "build/Nachtlicht.app/Contents/Library/LaunchServices" ] || fail "standard app carries the helper"
 
 dist="$out/expanded-NachtlichtExtended/Distribution"
-grep -q 'customize="allow"' "$dist" || fail "Extended pkg does not allow Customize"
+grep -q 'customize="always"' "$dist" || fail "Extended pkg must show the component checklist as its own step"
 choice=$(grep -F '<choice id="led-helper"' "$dist") || fail "no led-helper choice"
 case "$choice" in *'title="MagSafe LED control"'*) ;; *) fail "helper choice title: $choice" ;; esac
 case "$choice" in *'start_selected="false"'*) ;; *) fail "helper choice not off by default: $choice" ;; esac

@@ -126,7 +126,7 @@ and install it.
 
 ## Session I: MagSafe LED (about 30 min, plus a full charge)
 
-Ask Claude for an Extended `.pkg` with the helper. Install it with Customize >
+Ask Claude for an Extended `.pkg` with the helper. Install it with "Installation Type" >
 MagSafe LED control. Writing the LED needs root, so these items are the only
 test of the helper.
 
