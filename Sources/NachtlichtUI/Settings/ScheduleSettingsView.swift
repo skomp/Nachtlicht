@@ -61,8 +61,8 @@ func onScreenNowText(_ a: DisplayAdjustment) -> String {
         + "\(Int((a.deepRed * 100).rounded())) %"
 }
 
-/// A schedule tab's title: the phase, marked while it is "now" or previewed. The native tab control
-/// drops images, so the marker is text.
+/// A schedule tab's title: the phase, marked while it is "now" or previewed. The segmented control
+/// shows text only, so the marker is text.
 func scheduleTabTitle(_ kind: ProfileKind, now: ProfileKind, previewing: ProfileKind?) -> String {
     let title = profileHeader(kind, previewing: previewing)
     return kind == now ? title + " · now" : title
@@ -81,6 +81,10 @@ struct ScheduleSettingsView: View {
     @Environment(\.locale) private var locale
     /// The selected tab; set to the phase that is "now" when the view appears. Not saved.
     @State private var selectedTab: ProfileKind = .day
+
+    /// How far the segmented control reaches down onto the phase card: about half its height, so it
+    /// sits on the card's top edge like a tab view's control on its box border.
+    private static let tabOverlap: CGFloat = 12
 
     private var schedule: ScheduleConfig { model.state.config.schedule }
 
@@ -116,14 +120,21 @@ struct ScheduleSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section {
+                profileRows(selectedTab, starts: starts, now: now)
+            } header: {
                 let nowKind = model.nowProfile
-                TabView(selection: $selectedTab) {
+                Picker("Profile", selection: $selectedTab) {
                     ForEach(ProfileKind.allCases, id: \.self) { kind in
-                        profileRows(kind, starts: starts, now: now)
-                            .tabItem { Text(scheduleTabTitle(kind, now: nowKind, previewing: model.state.preview)) }
-                            .tag(kind)
+                        Text(scheduleTabTitle(kind, now: nowKind, previewing: model.state.preview)).tag(kind)
                     }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("Profile")
+                .frame(maxWidth: .infinity)
+                // Down onto the card's top edge; the first row makes the same room below it.
+                .offset(y: Self.tabOverlap)
             }
         }
         .formStyle(.grouped)
@@ -142,116 +153,116 @@ struct ScheduleSettingsView: View {
         .animation(.easeOut(duration: 0.25), value: model.state.preview)
     }
 
-    /// One tab's rows: today's rows of the phase, then "On screen now" with "Use current settings".
+    /// The selected phase's rows, as rows of the card: start, transition, the look's sliders, then
+    /// "On screen now" with "Use current settings".
     @ViewBuilder
     private func profileRows(
         _ kind: ProfileKind, starts: [(kind: ProfileKind, start: Date)], now: Date
     ) -> some View {
         let settings = schedule[kind]
         let resolved = starts.first { $0.kind == kind }?.start
-        Form {
-            Picker(
-                "Starts at",
-                selection: Binding(
-                    get: { AnchorChoice(settings.start) },
-                    set: { choice in
-                        var new = settings
-                        new.start = anchor(
-                            switchingTo: choice, from: settings.start, resolvedStart: resolved, calendar: model.calendar)
-                        model.send(.setProfile(kind, new))
-                    })
-            ) {
-                ForEach(AnchorChoice.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .accessibilityLabel("\(kind.title) start anchor")
+        Picker(
+            "Starts at",
+            selection: Binding(
+                get: { AnchorChoice(settings.start) },
+                set: { choice in
+                    var new = settings
+                    new.start = anchor(
+                        switchingTo: choice, from: settings.start, resolvedStart: resolved, calendar: model.calendar)
+                    model.send(.setProfile(kind, new))
+                })
+        ) {
+            ForEach(AnchorChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .accessibilityLabel("\(kind.title) start anchor")
+        .padding(.top, Self.tabOverlap)  // room for the segmented control on the card's edge
 
-            if let offset = settings.start.offsetMinutes {
-                Stepper(
-                    "Offset: \(offset) min",
-                    value: Binding(
-                        get: { min(max(offset, -180), 180) },
-                        set: { v in
-                            var new = settings
-                            new.start = withOffset(settings.start, v)
-                            model.send(.setProfile(kind, new))
-                        }),
-                    in: -180...180, step: 5
-                )
-                .accessibilityLabel("\(kind.title) offset")
-                .accessibilityValue(spokenMinutes(offset))
-            } else if case .clock(let time) = settings.start {
-                DatePicker(
-                    "Time",
-                    selection: timeBinding(
-                        get: { time },
-                        set: { t in
-                            var new = settings
-                            new.start = .clock(t)
-                            model.send(.setProfile(kind, new))
-                        }),
-                    displayedComponents: .hourAndMinute
-                )
-                .accessibilityLabel("\(kind.title) start time")
-            }
-
-            Text(startCaption(for: kind, starts: starts, on: now, calendar: model.calendar, locale: locale))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
+        if let offset = settings.start.offsetMinutes {
             Stepper(
-                "Transition: \(settings.transitionMinutes) min",
+                "Offset: \(offset) min",
                 value: Binding(
-                    get: { settings.transitionMinutes },
+                    get: { min(max(offset, -180), 180) },
                     set: { v in
                         var new = settings
-                        new.transitionMinutes = v
+                        new.start = withOffset(settings.start, v)
                         model.send(.setProfile(kind, new))
                     }),
-                in: 0...240, step: 5
+                in: -180...180, step: 5
             )
-            .accessibilityLabel("\(kind.title) transition")
-            .accessibilityValue(spokenMinutes(settings.transitionMinutes))
+            .accessibilityLabel("\(kind.title) offset")
+            .accessibilityValue(spokenMinutes(offset))
+        } else if case .clock(let time) = settings.start {
+            DatePicker(
+                "Time",
+                selection: timeBinding(
+                    get: { time },
+                    set: { t in
+                        var new = settings
+                        new.start = .clock(t)
+                        model.send(.setProfile(kind, new))
+                    }),
+                displayedComponents: .hourAndMinute
+            )
+            .accessibilityLabel("\(kind.title) start time")
+        }
 
-            slider(
-                "Temperature: \(Int(settings.adjustment.kelvin.rounded())) K", label: "\(kind.title) temperature",
-                value: settings.adjustment.kelvin, range: 500...6500,
-                spoken: spokenKelvin(settings.adjustment.kelvin)
-            ) { v in
-                var new = settings
-                new.adjustment.kelvin = v
-                model.send(.setProfile(kind, new))
-                model.editedProfileLook(kind)
-            }
-            slider(
-                "Brightness: \(percent(settings.adjustment.brightness))", label: "\(kind.title) brightness",
-                value: settings.adjustment.brightness, range: 0...1,
-                spoken: spokenPercent(settings.adjustment.brightness)
-            ) { v in
-                var new = settings
-                new.adjustment.brightness = v
-                model.send(.setProfile(kind, new))
-                model.editedProfileLook(kind)
-            }
-            slider(
-                "Deep red: \(percent(settings.adjustment.deepRed))", label: "\(kind.title) deep red",
-                value: settings.adjustment.deepRed, range: 0...1,
-                spoken: spokenPercent(settings.adjustment.deepRed)
-            ) { v in
-                var new = settings
-                new.adjustment.deepRed = v
-                model.send(.setProfile(kind, new))
-                model.editedProfileLook(kind)
-            }
+        Text(startCaption(for: kind, starts: starts, on: now, calendar: model.calendar, locale: locale))
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
-            let keepable = model.keepableAdjustment
-            HStack {
-                Text(onScreenNowText(model.displayedAdjustment))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Use current settings") { model.send(.saveCurrentToProfile(kind)) }
-                    .disabled(keepable.map { sameAtDisplayedPrecision($0, settings.adjustment) } ?? true)
-                    .accessibilityHint("Copies temperature, brightness and deep red into \(kind.title)")
-            }
+        Stepper(
+            "Transition: \(settings.transitionMinutes) min",
+            value: Binding(
+                get: { settings.transitionMinutes },
+                set: { v in
+                    var new = settings
+                    new.transitionMinutes = v
+                    model.send(.setProfile(kind, new))
+                }),
+            in: 0...240, step: 5
+        )
+        .accessibilityLabel("\(kind.title) transition")
+        .accessibilityValue(spokenMinutes(settings.transitionMinutes))
+
+        slider(
+            "Temperature: \(Int(settings.adjustment.kelvin.rounded())) K", label: "\(kind.title) temperature",
+            value: settings.adjustment.kelvin, range: 500...6500,
+            spoken: spokenKelvin(settings.adjustment.kelvin)
+        ) { v in
+            var new = settings
+            new.adjustment.kelvin = v
+            model.send(.setProfile(kind, new))
+            model.editedProfileLook(kind)
+        }
+        slider(
+            "Brightness: \(percent(settings.adjustment.brightness))", label: "\(kind.title) brightness",
+            value: settings.adjustment.brightness, range: 0...1,
+            spoken: spokenPercent(settings.adjustment.brightness)
+        ) { v in
+            var new = settings
+            new.adjustment.brightness = v
+            model.send(.setProfile(kind, new))
+            model.editedProfileLook(kind)
+        }
+        slider(
+            "Deep red: \(percent(settings.adjustment.deepRed))", label: "\(kind.title) deep red",
+            value: settings.adjustment.deepRed, range: 0...1,
+            spoken: spokenPercent(settings.adjustment.deepRed)
+        ) { v in
+            var new = settings
+            new.adjustment.deepRed = v
+            model.send(.setProfile(kind, new))
+            model.editedProfileLook(kind)
+        }
+
+        let keepable = model.keepableAdjustment
+        HStack {
+            Text(onScreenNowText(model.displayedAdjustment))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Use current settings") { model.send(.saveCurrentToProfile(kind)) }
+                .disabled(keepable.map { sameAtDisplayedPrecision($0, settings.adjustment) } ?? true)
+                .accessibilityHint("Copies temperature, brightness and deep red into \(kind.title)")
         }
     }
 
