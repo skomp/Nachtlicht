@@ -80,21 +80,32 @@ still charge. The keyboard backlight should follow the profiles too.
 - **Keyboard: chosen, in-process** through CoreBrightness, as for the screen
   backlight in `NachtlichtExtended`. No helper needed (measured, unsandboxed,
   no root).
-- **MagSafe: a root helper is unavoidable.** Chosen: a launch daemon
-  registered with `SMAppService.daemon(plistName:)`, approved once by the
-  owner in System Settings > Login Items, that accepts exactly two commands
-  over XPC: LED off, LED system. Before planning piece 3, a spike checks
-  that `SMAppService` accepts a daemon in an **ad-hoc signed** app (the
-  releases have no Developer ID; skomp/Nachtlicht#2). Fallbacks, if it does
-  not: a `LaunchDaemons` plist installed by the pkg's postinstall (root
-  anyway), and as a last resort a sudoers rule; the owner picks then.
-- Rejected: `sudo` per switch (a password prompt at every replug).
+- **MagSafe: an optional component of the Extended installer (owner,
+  2026-12-07).** The Extended pkg gets a choice in "Customize", "MagSafe LED
+  control", off by default. Chosen, the pkg (which runs as root anyway)
+  installs a small helper as a launch daemon
+  (`/Library/PrivilegedHelperTools/`, `/Library/LaunchDaemons/`). The app
+  shows the MagSafe switches **only when that helper is installed and
+  answers**; without it there is no trace of MagSafe in Settings or the
+  popover. Uninstall (README) removes the helper too.
+- **The helper** accepts exactly two commands over XPC (its Mach service):
+  "LED off" and "LED system". It writes `ACLC`, re-applies "off" itself after
+  a power-source change (a replug resets the LED), and **returns the LED to
+  system control when the app's connection ends**, so a crash or a quit never
+  leaves it off. Any local process could send those two commands; the worst
+  result is a dark or a normal LED, so the helper does not check the caller
+  (my call: with ad-hoc signing there is no team ID to check).
+- Rejected: `SMAppService` daemon registration (needs approval in Login Items,
+  and unknown with ad-hoc signing; owner: "not worth it"); `sudo` per switch.
 
 ## Decided by the owner
 
 - A switch per light in Settings (option A), not a "macOS / Set" choice.
 - Popover keyboard slider and LED switch as mocked; override and Save rules
-  as for the screen.
+  as for the screen: changing the LED switch in the popover is an override,
+  and "Save to <phase>" copies it into the phase.
+- MagSafe is an installer option; installed without it, the app shows no
+  MagSafe control anywhere.
 - The system's keyboard settings stay as they are.
 
 ## Left to the builder
