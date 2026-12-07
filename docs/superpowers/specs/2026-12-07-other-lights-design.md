@@ -46,7 +46,12 @@ keyboard controls"), only a way to reach its system settings.
   what macOS writes). Off works while charging; charging continues.
 - Writing needs root.
 - A replug resets the LED to system, so "off" is re-applied after every
-  power-source change.
+  power-source change (owner asked for this explicitly). The helper listens
+  for power-source notifications itself, so this works without the app's
+  window. Unmeasured: whether macOS writes the LED a moment after the
+  notification, and whether "charged" (amber → green) resets it too. So
+  after each notification the helper re-applies at once and again after
+  1 s and 5 s; the owner tests replug and charge-to-full on the build.
 
 ## Transitions and states
 
