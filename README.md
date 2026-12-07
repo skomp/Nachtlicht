@@ -8,7 +8,7 @@ unreadable.
 Requires Apple Silicon and macOS 26 or later. Free and open source (MIT).
 
 <p align="center">
-  <img src="docs/images/popover.png" width="286" alt="The Nachtlicht popover: the Nachtlicht switch on, the Night profile, Follow schedule on, temperature, brightness and deep red sliders, and the rows Turn off for, Settings and Quit">
+  <img src="docs/images/popover.png" width="302" alt="The Nachtlicht popover during a manual change: the Nachtlicht switch on, Evening to Night, Follow schedule on and paused until 21:15 with Resume, temperature, brightness and deep red sliders, Save to Night, Other lights with the MagSafe LED switch and Keyboard Light Settings, and the rows Turn off for, Settings and Quit">
 </p>
 
 Screenshots never show the tint: macOS applies the colour after it captures
@@ -174,8 +174,7 @@ before wake time); Settings then shows "Skipped today (…)". The rules are in
 `docs/decisions/0002-schedule-semantics.md`.
 
 <p align="center">
-  <img src="docs/images/settings-schedule.png" width="400" alt="Settings, Schedule tab: today's schedule as a coloured bar with a line for now, bedtime and wake time, and the Morning profile">
-  <img src="docs/images/schedule-profile.png" width="400" alt="The Evening profile: starts at sunset, a 60 minute transition, temperature, brightness and deep red sliders">
+  <img src="docs/images/settings-schedule.png" width="480" alt="Settings, Schedule tab: today's schedule as a coloured bar with a line for now and Resume schedule, bedtime and wake time, and the profile tabs Morning, Day, Evening and Night with Night selected: start, offset, transition and temperature">
 </p>
 
 ### Manual overrides
