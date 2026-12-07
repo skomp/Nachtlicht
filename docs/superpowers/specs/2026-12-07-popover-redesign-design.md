@@ -23,7 +23,8 @@ The popover must not get overwhelming.
 2. **Config notice** (only after a config that could not be read): a yellow
    box under the header with today's text and **Dismiss**.
 3. **"Follow schedule"** switch row (renamed from "Automatic" everywhere in
-   the app, Settings > General included). During an override the row's card
+   the app; Settings > General has no such toggle, and the Displays tab's
+   renderer choice "Automatic" is a different thing and stays). During an override the row's card
    shows a second line: "Paused by your changes until 21:30" and a grey
    **Resume** pill (today's "Resume schedule").
 4. **Section "Screen":**
@@ -53,7 +54,8 @@ While off: the sliders stay usable but dimmed, and the section heading reads
   look and the grouping, not of the model. Moving a slider while following
   the schedule still makes an override; Resume still ends it.
 - All buttons are grey (the owner rejected a blue button). The only blue is
-  the switches' "on" state and the slider fill, as in Control Center.
+  the switches' "on" state. The slider fill is white, as in Control Center and
+  the mockup.
 - Accessibility: each slider keeps today's spoken values (`SpokenValues`),
   adjustable with the arrow keys; switches are toggles; rows are buttons.
 
