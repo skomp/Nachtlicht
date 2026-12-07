@@ -109,7 +109,16 @@ has its own temperature, brightness and deep red, a start and a fade time. A
 fade starts at its anchor and runs over the profile's fade time, as in f.lux.
 Settings > Schedule starts with today's schedule as a coloured bar (each moment
 in the colour white has on screen then), a line for now, and a sentence saying
-what is on screen. Moving a temperature, brightness or deep red slider of the
+what is on screen. Below it each profile has a tab (Morning, Day, Evening,
+Night); the tab of the profile on screen now is marked "· now" and is the one
+that opens (during a fade, the profile being faded into). Each tab ends with
+"On screen now: …" and a **Use current settings** button. It copies the
+temperature, brightness and deep red of a manual override (or of Manual mode)
+into that profile, never its start or fade. Saving into the profile on screen
+ends the override; during that profile's fade, the override stays until the
+fade has finished, so the screen does not jump. The button is off when there
+is no manual override and Automatic is on, or when the values already match.
+Moving a temperature, brightness or deep red slider of the
 profile on screen changes it directly. Moving one of another profile, or while a manual
 adjustment, a disable or an exception app is in front of the schedule, shows
 that profile with a countdown banner until 6 seconds after the last change; the
