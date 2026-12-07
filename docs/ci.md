@@ -1,8 +1,12 @@
 # CI and release guide
 
-Both workflows run only on manual trigger (`workflow_dispatch`) while the
-repository is private. They run on a self-hosted macOS runner you register
-yourself. Nothing here runs automatically.
+Both workflows run only on manual trigger (`workflow_dispatch`). Nothing here
+runs automatically. The repository is public; no self-hosted runner is
+registered (see "Public repository" below), so pass a hosted runner.
+
+Releases up to now are built locally and ad-hoc signed, because there is no
+Developer ID yet; see "Ad-hoc release". The signed workflow below is ready
+for when the certificates and secrets exist.
 
 ## The `runner` input
 
@@ -97,13 +101,37 @@ checkout, with a 30 minute limit.
 If `gh release create` fails because a draft for the tag already exists, delete
 that draft and run again.
 
-## Before the repository goes public
+## Ad-hoc release (no Developer ID)
 
-**Remove the self-hosted runner first** (Settings, Actions, Runners, Remove, and
-`./svc.sh stop && ./svc.sh uninstall` on the Mac). On a public repository a
-pull request from a fork could otherwise run arbitrary code on your Mac.
+Used for v1.0.0. Run on an Apple Silicon Mac with a clean checkout of the tag:
 
-Then either keep the manual triggers or add the `push` / `pull_request` lines
+```sh
+V=1.0.0
+git switch --detach "v$V"
+bash scripts/ci-check.sh
+bash scripts/build-app.sh --flavour standard --version "$V"
+bash scripts/build-app.sh --flavour extended --version "$V"
+bash scripts/check-private-api.sh build/Nachtlicht.app
+mkdir -p build/dist
+ditto -c -k --keepParent build/Nachtlicht.app "build/dist/Nachtlicht-$V.zip"
+bash scripts/build-pkg.sh "build/Nachtlicht Extended.app" "$V" --out build/dist
+(cd build/dist && for f in *; do shasum -a 256 "$f" > "$f.sha256"; done)
+gh release create "v$V" --draft --verify-tag --title "Nachtlicht $V" \
+    --notes-file "docs/releases/v$V.md" build/dist/*
+```
+
+Both apps are signed ad hoc by `build-app.sh` and the package is unsigned, so
+Gatekeeper blocks the first open; the README's Install section explains Open
+Anyway. Open the draft, check the files and notes, then publish it.
+
+## Public repository
+
+The repository went public on 2026-12-07. No self-hosted runner was
+registered at that point (`gh api repos/skomp/Nachtlicht/actions/runners`
+returned `total_count: 0`). **Do not register one now**: on a public
+repository a pull request from a fork could run arbitrary code on that Mac.
+
+To run CI automatically, add the `push` / `pull_request` lines
 shown in the comment at the top of `ci.yml`, and switch `runner` to the hosted
 runner by passing `"macos-latest"` (with quotes). Change the default in both
 workflows if you want it permanent; `scripts/tests/check_workflows.rb` pins the

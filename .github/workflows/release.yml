@@ -1,8 +1,9 @@
 name: Release
 
-# Manual trigger only while the repository is private. Once it is public and
-# the self-hosted runner is gone, a tag push trigger may be added; keep the
-# draft-release step so a human still publishes.
+# Manual trigger only. The repository is public: never register a self-hosted
+# runner for it (docs/ci.md). Once a hosted runner is confirmed to work,
+# a tag push trigger may be added; keep the draft-release step so a human
+# still publishes.
 on:
   workflow_dispatch:
     inputs:

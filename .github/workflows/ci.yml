@@ -1,7 +1,8 @@
 name: CI
 
-# Manual trigger only while the repository is private. Once it is public and
-# the self-hosted runner is gone, add these two lines under `on:`:
+# Manual trigger only. The repository is public: never register a self-hosted
+# runner for it (docs/ci.md). Once a hosted runner is confirmed to work,
+# add these two lines under `on:`:
 #   push: { branches: [main] }
 #   pull_request:
 on:

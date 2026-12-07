@@ -305,7 +305,7 @@ Result:
 
 **81. Remove the runner.** Before the repository goes public, remove the self-hosted runner (`docs/ci.md`).
 Expected: the runner no longer appears in the repository's runner list.
-Result:
+Result: passed 2026-12-07. No runner was ever registered: `gh api repos/skomp/Nachtlicht/actions/runners` returned `total_count: 0` before the repository went public.
 
 **82. Ad-hoc hardened runtime (before the first release).** Build Extended locally (`bash scripts/build-app.sh --flavour extended`), then run `codesign --force --sign - --options runtime --entitlements Resources/NachtlichtExtended.entitlements "build/Nachtlicht Extended.app"` and launch it. Use "Use current location", ambient light and flicker reduction.
 Expected: all three work under the hardened runtime, which confirms the `dlopen` assumption before an Apple account exists.

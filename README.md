@@ -16,24 +16,47 @@ the screen.
 
 ## Install
 
-Nachtlicht Extended is the build with ambient light and flicker reduction. It
-uses private macOS interfaces, measured only on a MacBook Air M5. It supports
-Apple Silicon and macOS 26 or later.
+There are two builds. Both need Apple Silicon and macOS 26 or later.
 
-1. Download `Nachtlicht-Extended-<version>.pkg` from GitHub Releases. The
-   `.sha256` file is next to it.
-2. Optional: check the download in the folder that holds both files:
-   `shasum -a 256 -c Nachtlicht-Extended-<version>.pkg.sha256`
-3. Open the `.pkg` and follow the steps. It installs
+- **Nachtlicht** is the standard build. It is sandboxed and uses only public
+  macOS interfaces.
+- **Nachtlicht Extended** adds ambient light and flicker reduction. It uses
+  private macOS interfaces, measured only on a MacBook Air M5, so it is not
+  sandboxed.
+
+Releases are ad-hoc signed and not notarised (there is no Apple Developer ID
+yet), so macOS blocks the first open. Every file has a `.sha256` next to it;
+check a download in the folder that holds both files with
+`shasum -a 256 -c <file>.sha256`.
+
+### Nachtlicht (standard)
+
+1. Download `Nachtlicht-<version>.zip` from GitHub Releases and open it.
+2. Move `Nachtlicht.app` to `/Applications`.
+3. Open it. macOS says it cannot verify the app. Press Done.
+4. Open System Settings > Privacy & Security, scroll to "Nachtlicht was
+   blocked", press Open Anyway and confirm. Alternatively, in Terminal:
+   `xattr -dr com.apple.quarantine /Applications/Nachtlicht.app`
+5. A menu bar icon appears.
+
+### Nachtlicht Extended
+
+1. Download `Nachtlicht-Extended-<version>.pkg` from GitHub Releases.
+2. Open it. macOS says it cannot verify the package. Press Done.
+3. Open System Settings > Privacy & Security, press Open Anyway next to the
+   package and confirm. Follow the installer steps. It installs
    `/Applications/Nachtlicht Extended.app`.
 4. Start Nachtlicht Extended from Applications. A menu bar icon appears.
 
 If Nachtlicht Extended is running, the installer quits it first, which
 restores the backlight and colours, and starts it again when the install is
-done. If it cannot quit within 10 s, the install fails. The installer window shows only a generic failure; the reason is in
-`/var/log/install.log`. Quit the app and install again.
+done. If it cannot quit within 10 s, the install fails. The installer window
+shows only a generic failure; the reason is in `/var/log/install.log`. Quit
+the app and install again.
 
-The standard (sandboxed) build is source-only for now; see "Build and install".
+Run only one of the two builds at a time: both set the display's colour.
+Because each release is signed ad hoc, macOS may ask again for location
+access after an update.
 
 If you ran an earlier test build of the standard app, run
 `scripts/migrate-config.sh` to copy its settings from the old container
@@ -45,7 +68,8 @@ stay where they are and need no migration.
 ## Uninstall
 
 1. In Settings, turn off Launch at login. Then quit Nachtlicht from its menu.
-2. Delete `/Applications/Nachtlicht Extended.app`.
+2. Delete `/Applications/Nachtlicht.app` or
+   `/Applications/Nachtlicht Extended.app`.
 3. Delete `~/Library/Application Support/Nachtlicht/` (the standard build:
    `~/Library/Containers/io.github.skomp.nachtlicht/`).
 4. Optional, to clear the installer record:
@@ -245,8 +269,8 @@ the display's colour and will fight with it.
 
 ## Known limitations
 
-- The standard build is ad-hoc signed and source-only; only the Extended
-  installer is signed and notarised.
+- Both builds are ad-hoc signed and not notarised, so macOS blocks the first
+  open (see "Install").
 - Overlay tint gap: if a display switches from gamma to the overlay and
   clearing its old tint fails, the old tint stays under the overlay until the
   next apply. The emergency reset clears it.
