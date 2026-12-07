@@ -315,6 +315,10 @@ public final class AppModel {
             .setDisplayRenderer, .rememberDisplay, .forgetDisplay, .addException, .removeException,
             .setAmbientLimits, .setAmbientSensitivity:
             applyAndSchedule(now: now, mode: .immediate)
+        case .saveCurrentToProfile:
+            // The display that supplied the look keeps it; displays following the schedule may jump to
+            // the saved phase values (spec 2026-12-07-schedule-tabs): animate, never flash.
+            applyAndSchedule(now: now, mode: .animated)
         case .setAmbientEnabled, .ambientFactorChanged:
             // A jump from the gains on screen: a running jump or schedule fade is replaced from its current
             // frame, so nothing is cut short visibly.

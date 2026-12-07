@@ -97,6 +97,28 @@ import Testing
         #expect(r.nextTransitionEnd == Self.date(2026, 12, 21, 17, 10))
     }
 
+    @Test func scheduleTargetCurrentFadeEnd() {
+        var c = Self.config()
+        let noon = Schedule.target(at: Self.date(2026, 12, 21, 12), schedule: c, calendar: Self.berlinCal)
+        #expect(noon.transitioningTo == nil)
+        #expect(noon.currentFadeEnd == nil)
+
+        // Inside Evening's fade: start + 60 min.
+        let eveningStart = noon.nextTransitionStart
+        let mid = Schedule.target(
+            at: eveningStart.addingTimeInterval(20 * 60), schedule: c, calendar: Self.berlinCal)
+        #expect(mid.transitioningTo == .evening)
+        #expect(mid.currentFadeEnd == eveningStart.addingTimeInterval(60 * 60))
+
+        // Cut by the following start.
+        c.evening.transitionMinutes = 240
+        c.night.start = .clock(TimeOfDay(hour: 17, minute: 10))
+        let cut = Schedule.target(
+            at: eveningStart.addingTimeInterval(20 * 60), schedule: c, calendar: Self.berlinCal)
+        #expect(cut.transitioningTo == .evening)
+        #expect(cut.currentFadeEnd == Self.date(2026, 12, 21, 17, 10))
+    }
+
     @Test func summerMorningCollapses() {
         let c = Self.config()
         let cal = Self.berlinCal

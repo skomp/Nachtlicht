@@ -58,6 +58,11 @@ public enum AppEvent: Sendable {
     /// a disable and an exception app. Never saved.
     case startPreview(ProfileKind)
     case endPreview
+    /// Copies the hand-made look (`keepableAdjustment`) into the profile's temperature, brightness and
+    /// deep red; never its start or transition. No-op when nothing is keepable. In automatic mode, saving
+    /// into the phase that is "now" ends the override that supplied the look, or, during that phase's
+    /// fade, keeps it until the fade ends so the screen does not jump.
+    case saveCurrentToProfile(ProfileKind)
 }
 
 public enum AppStatus: Equatable, Sendable {
@@ -157,6 +162,8 @@ public struct AppState: Equatable, Sendable {
             preview = kind
         case .endPreview:
             preview = nil
+        case .saveCurrentToProfile(let kind):
+            saveCurrent(to: kind, now: now, calendar: calendar)
         case .evaluate:
             break
         case .frontmostAppChanged(let id):
@@ -339,6 +346,65 @@ public struct AppState: Equatable, Sendable {
         }
         if let o = activeOverride(at: date) { return .override(until: o.expiresAt) }
         return .automatic(Schedule.target(at: date, schedule: config.schedule, calendar: calendar))
+    }
+
+    /// The phase that is "now": inside a fade the phase faded into, otherwise the active one.
+    public func nowProfile(at date: Date, calendar: Calendar) -> ProfileKind {
+        let target = Schedule.target(at: date, schedule: config.schedule, calendar: calendar)
+        return target.transitioningTo ?? target.activeProfile
+    }
+
+    /// The hand-made look a schedule phase can keep, as the popover's faders show it (never the
+    /// ambient-scaled or floor-limited result). Automatic: the override that is the status, if any.
+    /// Manual mode: the selected display's own override (sync off), else `config.manual`.
+    public func keepableAdjustment(at date: Date, calendar: Calendar) -> DisplayAdjustment? {
+        guard config.automatic else {
+            if let key = selectedDisplay, let o = activeDisplayOverride(key, at: date) { return o.adjustment }
+            return config.manual
+        }
+        switch overrideSource(at: date, calendar: calendar) {
+        case .global: return activeOverride(at: date)?.adjustment
+        case .display(let key): return activeDisplayOverride(key, at: date)?.adjustment
+        case nil: return nil
+        }
+    }
+
+    private enum OverrideSource: Equatable {
+        case global
+        case display(DisplayKey)
+    }
+
+    /// Which override supplies the `.override` status in automatic mode; nil when the status is not
+    /// `.override`. Mirrors `status(at:calendar:)`.
+    private func overrideSource(at date: Date, calendar: Calendar) -> OverrideSource? {
+        guard config.automatic, !isDisabled(at: date), activeException == nil else { return nil }
+        if let key = selectedDisplay, config.displays[key]?.excluded != true, activeDisplayOverride(key, at: date) != nil {
+            return .display(key)
+        }
+        return activeOverride(at: date) != nil ? .global : nil
+    }
+
+    private mutating func saveCurrent(to kind: ProfileKind, now: Date, calendar: Calendar) {
+        guard let a = keepableAdjustment(at: now, calendar: calendar) else { return }
+        let source = overrideSource(at: now, calendar: calendar)
+        let target = Schedule.target(at: now, schedule: config.schedule, calendar: calendar)
+        let isNow = (target.transitioningTo ?? target.activeProfile) == kind
+        let p = config.schedule[kind]
+        config.schedule[kind] = ProfileSettings(adjustment: a, start: p.start, transitionMinutes: p.transitionMinutes)
+        guard let source, isNow else { return }
+        func settle(_ o: ManualOverride) -> ManualOverride? {
+            guard target.transitioningTo == kind, let fadeEnd = target.currentFadeEnd else { return nil }
+            var o = o
+            o.expiresAt = min(o.expiresAt ?? .distantFuture, fadeEnd)
+            return o
+        }
+        switch source {
+        case .global:
+            config.override = config.override.flatMap(settle)
+        case .display(let key):
+            let o = config.displays[key]?.override.flatMap(settle)
+            editDisplay(key) { $0.override = o }
+        }
     }
 
     /// When the state next changes by itself, if ever.

@@ -19,13 +19,16 @@ public struct ScheduleTarget: Equatable, Sendable {
     /// Inside a fade, the unclamped share passed to `interpolate(active, transitioningTo, _)`; else 0.
     /// With it the adjustment can be rebuilt from any profile values (the Schedule tab's strip).
     public var fadeFraction: Double
+    /// Inside a fade, where it ends: `min(s_P + T_P, s_next)` of the profile faded into; else nil.
+    public var currentFadeEnd: Date?
 
     public init(
         adjustment: DisplayAdjustment, activeProfile: ProfileKind, transitioningTo: ProfileKind?,
         nextProfile: ProfileKind, nextTransitionStart: Date, nextTransitionEnd: Date, nextUpdate: Date,
-        fadeFraction: Double = 0
+        fadeFraction: Double = 0, currentFadeEnd: Date? = nil
     ) {
         self.fadeFraction = fadeFraction
+        self.currentFadeEnd = currentFadeEnd
         self.adjustment = adjustment
         self.activeProfile = activeProfile
         self.transitioningTo = transitioningTo
@@ -91,7 +94,8 @@ public enum Schedule {
                 nextTransitionStart: next.start,
                 nextTransitionEnd: nextFadeEnd,
                 nextUpdate: min(t.addingTimeInterval(transitionStep), fadeEnd),
-                fadeFraction: fraction)
+                fadeFraction: fraction,
+                currentFadeEnd: fadeEnd)
         }
         return ScheduleTarget(
             adjustment: schedule[p.kind].adjustment,
