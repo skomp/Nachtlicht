@@ -66,22 +66,36 @@ public struct ProfileSettings: Codable, Equatable, Sendable {
     public var adjustment: DisplayAdjustment
     public var start: Anchor
     public var transitionMinutes: Int
+    /// True: the MagSafe LED is off during this profile (charging continues). False: macOS decides.
+    public var magSafeLEDOff: Bool
 
-    public init(adjustment: DisplayAdjustment, start: Anchor, transitionMinutes: Int) {
+    public init(adjustment: DisplayAdjustment, start: Anchor, transitionMinutes: Int, magSafeLEDOff: Bool = false) {
         self.adjustment = adjustment
         self.start = start.sanitized
         self.transitionMinutes = min(max(transitionMinutes, 0), 240)
+        self.magSafeLEDOff = magSafeLEDOff
     }
 
+    /// A missing `magSafeLEDOff` reads as false here; `ScheduleConfig`'s decoder, which knows the kind,
+    /// turns a missing one into the kind's default.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             adjustment: try c.decode(DisplayAdjustment.self, forKey: .adjustment),
             start: try c.decode(Anchor.self, forKey: .start),
-            transitionMinutes: try c.decode(Int.self, forKey: .transitionMinutes))
+            transitionMinutes: try c.decode(Int.self, forKey: .transitionMinutes),
+            magSafeLEDOff: try c.decodeIfPresent(Bool.self, forKey: .magSafeLEDOff) ?? false)
     }
 
-    private enum CodingKeys: String, CodingKey { case adjustment, start, transitionMinutes }
+    /// The LED default for a profile kind: off at night, macOS decides otherwise.
+    public static func defaultMagSafeLEDOff(for kind: ProfileKind) -> Bool { kind == .night }
+
+    private enum CodingKeys: String, CodingKey { case adjustment, start, transitionMinutes, magSafeLEDOff }
+}
+
+/// Reads only whether a profile object carries `magSafeLEDOff`.
+private struct MagSafeLEDProbe: Decodable {
+    var magSafeLEDOff: Bool?
 }
 
 public struct ScheduleConfig: Codable, Equatable, Sendable {
@@ -104,6 +118,28 @@ public struct ScheduleConfig: Codable, Equatable, Sendable {
         self.bedtime = bedtime
         self.wake = wake
         self.location = location
+    }
+
+    private enum CodingKeys: String, CodingKey { case morning, day, evening, night, bedtime, wake, location }
+
+    /// A profile without `magSafeLEDOff` (files written before the MagSafe option) takes its kind's default.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func profile(_ key: CodingKeys, _ kind: ProfileKind) throws -> ProfileSettings {
+            var p = try c.decode(ProfileSettings.self, forKey: key)
+            if try c.decode(MagSafeLEDProbe.self, forKey: key).magSafeLEDOff == nil {
+                p.magSafeLEDOff = ProfileSettings.defaultMagSafeLEDOff(for: kind)
+            }
+            return p
+        }
+        self.init(
+            morning: try profile(.morning, .morning),
+            day: try profile(.day, .day),
+            evening: try profile(.evening, .evening),
+            night: try profile(.night, .night),
+            bedtime: try c.decode(TimeOfDay.self, forKey: .bedtime),
+            wake: try c.decode(TimeOfDay.self, forKey: .wake),
+            location: try c.decodeIfPresent(GeoLocation.self, forKey: .location))
     }
 
     public subscript(kind: ProfileKind) -> ProfileSettings {
@@ -137,7 +173,7 @@ public struct ScheduleConfig: Codable, Equatable, Sendable {
             start: .sunset(offsetMinutes: 0), transitionMinutes: 60),
         night: ProfileSettings(
             adjustment: DisplayAdjustment(kelvin: 1900, deepRed: 0, brightness: 0.6),
-            start: .bedtime(offsetMinutes: -60), transitionMinutes: 45),
+            start: .bedtime(offsetMinutes: -60), transitionMinutes: 45, magSafeLEDOff: true),
         bedtime: TimeOfDay(hour: 23, minute: 0),
         wake: TimeOfDay(hour: 7, minute: 0),
         location: nil)
@@ -160,10 +196,13 @@ public enum OverrideExpiry: Codable, Equatable, Sendable {
 public struct ManualOverride: Codable, Equatable, Sendable {
     public var adjustment: DisplayAdjustment
     public var expiresAt: Date?
+    /// The MagSafe LED value set from the popover while this override is in force; nil follows the schedule.
+    public var magSafeLEDOff: Bool?
 
-    public init(adjustment: DisplayAdjustment, expiresAt: Date? = nil) {
+    public init(adjustment: DisplayAdjustment, expiresAt: Date? = nil, magSafeLEDOff: Bool? = nil) {
         self.adjustment = adjustment
         self.expiresAt = expiresAt
+        self.magSafeLEDOff = magSafeLEDOff
     }
 
     /// Whether the override is still in force at `date`; it ends at `expiresAt` exactly.

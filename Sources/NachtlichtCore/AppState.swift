@@ -63,6 +63,10 @@ public enum AppEvent: Sendable {
     /// into the phase that is "now" ends the override that supplied the look, or, during that phase's
     /// fade, keeps it until the fade ends so the screen does not jump.
     case saveCurrentToProfile(ProfileKind)
+    /// The popover's MagSafe LED switch. Automatic: creates or edits the override exactly as a slider
+    /// does (same target, same expiry, the look unchanged) and sets its LED value. Manual: sets
+    /// `manualMagSafeLEDOff`.
+    case setMagSafeLEDOff(Bool)
 }
 
 public enum AppStatus: Equatable, Sendable {
@@ -124,7 +128,14 @@ public struct AppState: Equatable, Sendable {
         case .setProfile(let kind, let p):
             // Re-init so the clamps apply; direct assignment would keep the caller's values.
             config.schedule[kind] = ProfileSettings(
-                adjustment: p.adjustment, start: p.start, transitionMinutes: p.transitionMinutes)
+                adjustment: p.adjustment, start: p.start, transitionMinutes: p.transitionMinutes,
+                magSafeLEDOff: p.magSafeLEDOff)
+        case .setMagSafeLEDOff(let off):
+            guard config.automatic else {
+                config.manualMagSafeLEDOff = off
+                return
+            }
+            editOverride(now: now, calendar: calendar) { $0.magSafeLEDOff = off }
         case .setBedtime(let t):
             config.schedule.bedtime = TimeOfDay(hour: t.hour, minute: t.minute)
         case .setWake(let t):
@@ -386,11 +397,13 @@ public struct AppState: Equatable, Sendable {
 
     private mutating func saveCurrent(to kind: ProfileKind, now: Date, calendar: Calendar) {
         guard let a = keepableAdjustment(at: now, calendar: calendar) else { return }
+        let led = keepableMagSafeLEDOff(at: now, calendar: calendar) ?? config.schedule[kind].magSafeLEDOff
         let source = overrideSource(at: now, calendar: calendar)
         let target = Schedule.target(at: now, schedule: config.schedule, calendar: calendar)
         let isNow = (target.transitioningTo ?? target.activeProfile) == kind
         let p = config.schedule[kind]
-        config.schedule[kind] = ProfileSettings(adjustment: a, start: p.start, transitionMinutes: p.transitionMinutes)
+        config.schedule[kind] = ProfileSettings(
+            adjustment: a, start: p.start, transitionMinutes: p.transitionMinutes, magSafeLEDOff: led)
         guard let source, isNow else { return }
         func settle(_ o: ManualOverride) -> ManualOverride? {
             guard target.transitioningTo == kind, let fadeEnd = target.currentFadeEnd else { return nil }
@@ -405,6 +418,50 @@ public struct AppState: Equatable, Sendable {
             let o = config.displays[key]?.override.flatMap(settle)
             editDisplay(key) { $0.override = o }
         }
+    }
+
+    // MARK: - MagSafe LED
+
+    /// Whether Nachtlicht wants the MagSafe LED off at `date`. False (macOS decides) while disabled.
+    /// An exception app in front and a Schedule preview do not change it.
+    public func magSafeLEDOff(at date: Date, calendar: Calendar) -> Bool {
+        if isDisabled(at: date) { return false }
+        return shownMagSafeLEDOff(at: date, calendar: calendar)
+    }
+
+    /// The LED value the popover's switch shows, ignoring the disabled state. Manual: `manualMagSafeLEDOff`.
+    /// Automatic: the LED value of an active override (the one that is the status first, then the global
+    /// one, then other displays' in key order), else the schedule: during a fade, off if either side is off,
+    /// so the LED goes off at the start of a fade into an "off" profile and comes back at the end of a
+    /// fade out of one.
+    private func shownMagSafeLEDOff(at date: Date, calendar: Calendar) -> Bool {
+        guard config.automatic else { return config.manualMagSafeLEDOff }
+        if let v = overrideMagSafeLEDOff(at: date) { return v }
+        let target = Schedule.target(at: date, schedule: config.schedule, calendar: calendar)
+        let active = config.schedule[target.activeProfile].magSafeLEDOff
+        guard let into = target.transitioningTo else { return active }
+        return active || config.schedule[into].magSafeLEDOff
+    }
+
+    /// The LED value of an active override, if any sets one. The LED is one per machine, so the popover's
+    /// display selection decides only which override wins when several set it.
+    private func overrideMagSafeLEDOff(at date: Date) -> Bool? {
+        var candidates: [ManualOverride?] = []
+        if let key = selectedDisplay, config.displays[key]?.excluded != true {
+            candidates.append(activeDisplayOverride(key, at: date))
+        }
+        candidates.append(activeOverride(at: date))
+        for key in config.displays.keys.sorted() where config.displays[key]?.excluded != true {
+            candidates.append(activeDisplayOverride(key, at: date))
+        }
+        return candidates.lazy.compactMap { $0?.magSafeLEDOff }.first
+    }
+
+    /// The LED value "Save to <phase>" copies, as the popover's switch shows it; nil exactly when
+    /// `keepableAdjustment` is nil (nothing to keep).
+    public func keepableMagSafeLEDOff(at date: Date, calendar: Calendar) -> Bool? {
+        guard keepableAdjustment(at: date, calendar: calendar) != nil else { return nil }
+        return shownMagSafeLEDOff(at: date, calendar: calendar)
     }
 
     /// When the state next changes by itself, if ever.
@@ -431,6 +488,16 @@ public struct AppState: Equatable, Sendable {
     /// creating it from the current schedule adjustment (including mid-fade) with an expiry from the policy.
     /// `.nextProfileChange` expires at the end of the next profile's fade (ADR 0002 rule 8).
     private mutating func editAdjustment(now: Date, calendar: Calendar, _ edit: (inout DisplayAdjustment) -> Void) {
+        if config.syncDisplays || selectedDisplay == nil, !config.automatic {
+            edit(&config.manual)
+            return
+        }
+        editOverride(now: now, calendar: calendar) { edit(&$0.adjustment) }
+    }
+
+    /// The override a slider edits (see `editAdjustment`), created if needed. Not for manual mode with
+    /// sync on, where sliders edit `config.manual` and no override exists.
+    private mutating func editOverride(now: Date, calendar: Calendar, _ edit: (inout ManualOverride) -> Void) {
         if !config.syncDisplays, let key = selectedDisplay {
             // Expired overrides were cleared at the start of `reduce`, so a stored one is active.
             var o = config.displays[key]?.override ?? ManualOverride(
@@ -438,22 +505,18 @@ public struct AppState: Equatable, Sendable {
                 expiresAt: config.automatic
                     ? overrideExpiry(now: now, target: Schedule.target(at: now, schedule: config.schedule, calendar: calendar))
                     : nil)
-            edit(&o.adjustment)
+            edit(&o)
             editDisplay(key) { $0.override = o }
             return
         }
-        guard config.automatic else {
-            edit(&config.manual)
-            return
-        }
         if var o = config.override {
-            edit(&o.adjustment)
+            edit(&o)
             config.override = o
             return
         }
         let target = Schedule.target(at: now, schedule: config.schedule, calendar: calendar)
         var o = ManualOverride(adjustment: target.adjustment, expiresAt: overrideExpiry(now: now, target: target))
-        edit(&o.adjustment)
+        edit(&o)
         config.override = o
     }
 

@@ -335,6 +335,9 @@ public final class AppModel {
             // A jump from the gains on screen: a running jump or schedule fade is replaced from its current
             // frame, so nothing is cut short visibly.
             applyAndSchedule(now: now, mode: .animated)
+        case .setMagSafeLEDOff:
+            // The screen look does not change; never cut a running jump short.
+            applyAndSchedule(now: now, mode: .followAnimation)
         case .setFlickerEnabled, .setFlickerLevel, .backlightRestoreLevel, .backlightCompensationChanged:
             // The backlight controller fades and compensates; the gamma is re-applied without cutting a jump.
             applyAndSchedule(now: now, mode: .followAnimation)
@@ -497,7 +500,7 @@ public final class AppModel {
         case .setDisplayRenderer(let k, _), .setDisplayExcluded(let k, _):
             key = k
         case .setKelvin, .setBrightness, .setDeepRed, .stepWarmer, .stepCooler, .stepBrighter, .stepDimmer,
-            .toggleDeepRed:
+            .toggleDeepRed, .setMagSafeLEDOff:
             key = state.config.syncDisplays ? nil : state.selectedDisplay  // per-display override
         default:
             key = nil

@@ -20,6 +20,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
     public var shortcuts: [ShortcutAction: KeyCombo]
     public var ambient: AmbientSettings
     public var flicker: FlickerSettings
+    /// The MagSafe LED in manual mode (Follow schedule off). False: macOS decides.
+    public var manualMagSafeLEDOff: Bool
 
     public init(
         schemaVersion: Int = NachtlichtConfig.currentSchemaVersion,
@@ -36,7 +38,8 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         exceptions: [AppException] = [],
         shortcuts: [ShortcutAction: KeyCombo] = Shortcuts.defaults,
         ambient: AmbientSettings = AmbientSettings(),
-        flicker: FlickerSettings = FlickerSettings()
+        flicker: FlickerSettings = FlickerSettings(),
+        manualMagSafeLEDOff: Bool = false
     ) {
         self.schemaVersion = schemaVersion
         self.manual = manual
@@ -53,6 +56,7 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         self.shortcuts = shortcuts
         self.ambient = ambient
         self.flicker = flicker
+        self.manualMagSafeLEDOff = manualMagSafeLEDOff
     }
 
     /// The config with every load-time invariant applied: clamped floor and expiry, and the emergency reset
@@ -68,11 +72,12 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
     }
 
     // Shortcuts are stored as an object keyed by action name (synthesised Codable would write an
-    // alternating key/value array). Unknown action names are ignored. Fields added in v3 default when absent.
+    // alternating key/value array). Unknown action names are ignored. Fields added in v3 default when absent,
+    // as does `manualMagSafeLEDOff` (added without a schema bump).
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, manual, safetyFloor, disabledUntil, disabledIndefinitely, automatic, schedule
         case `override`, overrideExpiry, syncDisplays, displays, exceptions, shortcuts
-        case ambient, flicker
+        case ambient, flicker, manualMagSafeLEDOff
     }
 
     public init(from decoder: Decoder) throws {
@@ -99,6 +104,7 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         }
         ambient = try c.decodeIfPresent(AmbientSettings.self, forKey: .ambient) ?? AmbientSettings()
         flicker = try c.decodeIfPresent(FlickerSettings.self, forKey: .flicker) ?? FlickerSettings()
+        manualMagSafeLEDOff = try c.decodeIfPresent(Bool.self, forKey: .manualMagSafeLEDOff) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -118,6 +124,7 @@ public struct NachtlichtConfig: Codable, Equatable, Sendable {
         try c.encode(Dictionary(uniqueKeysWithValues: shortcuts.map { ($0.key.rawValue, $0.value) }), forKey: .shortcuts)
         try c.encode(ambient, forKey: .ambient)
         try c.encode(flicker, forKey: .flicker)
+        try c.encode(manualMagSafeLEDOff, forKey: .manualMagSafeLEDOff)
     }
 
     public static let defaults = NachtlichtConfig(
