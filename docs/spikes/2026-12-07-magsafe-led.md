@@ -85,3 +85,27 @@ So Nachtlicht does not need to switch the system's auto-brightness off to set
 a level. Not measured: whether auto-brightness moves the level later, when
 the room light changes. Nachtlicht leaves the system's keyboard settings
 (auto-brightness, "turn off after inactivity") as they are.
+
+### A level set while idle-dimmed (same day, owner typing on cue)
+
+Program: `keyboard-idle.swift` (spoken cues; the owner typed when told).
+
+- While typing, `brightnessForKeyboard` read **0.0**: the earlier write tests
+  had "restored" a level read while the keyboard was dimmed, which is 0.0, so
+  they had set the owner's keyboard to 0. The program restored 0.5 at the end;
+  the owner's original level is lost.
+- Keyboard dimmed → suspend idle dimming, set 0.9, unsuspend (0.3 s) → still
+  dimmed, reads 0.0. Owner typed → **0.8897**. A level set while dimmed is
+  remembered and shows on the next keypress.
+
+Consequences for the design:
+
+- **While dimmed, `brightnessForKeyboard` reads 0, not the stored level.** The
+  class has no other getter (full method list: `backlightLevelForKeyboard:`,
+  `brightnessForKeyboard:`, `idleDimTimeForKeyboard:`, `is…OnKeyboard:` flags,
+  `setBrightness:…`, `setIdleDimTime:…`, `suspendIdleDimming:…`,
+  `registerNotificationForKeys:keyboardID:block:`). The owner's level can only
+  be learned while `isBacklightDimmedOnKeyboard` is false. Never save a
+  level read while dimmed.
+- Setting through `suspendIdleDimming:true` / set / `false` works while dimmed;
+  no need to wait for a keypress.
