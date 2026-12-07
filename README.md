@@ -5,7 +5,7 @@ the display's gamma tables: a temperature slider (500 K to 6500 K, nominal
 Kelvin) and a brightness slider with a safety floor so the screen never goes
 unreadable.
 
-Requires macOS 26 and Swift 6.2.
+Requires Apple Silicon and macOS 26 or later. Free and open source (MIT).
 
 <p align="center">
   <img src="docs/images/popover.png" width="286" alt="The Nachtlicht popover: Automatic on, the Night profile with temperature, brightness and deep red sliders, and Disable, Settings and Quit buttons">
@@ -13,6 +13,50 @@ Requires macOS 26 and Swift 6.2.
 
 Screenshots never show the tint: macOS applies the colour after it captures
 the screen.
+
+## How it differs from other tools
+
+Turn Night Shift off and quit f.lux while using Nachtlicht. They also change
+the display's colour and will fight with it.
+
+|  | Night Shift | f.lux | Sundown | Nachtlicht |
+|---|---|---|---|---|
+| Warmest setting | a slider, no Kelvin given | 1200 K | 500 K | 500 K, plus deep red |
+| Dims below the hardware minimum | no | only "dim on disable" | yes | yes, with a safety floor |
+| Profiles per day | one on/off window | yes | presets, stepped | four, anchored to sun, clock, bedtime or wake |
+| Pause for an app | no | yes | not mentioned | yes |
+| Ambient light, flicker reduction | no | no | flicker-free mode | Extended build |
+| Latest Mac release | ships with macOS | v42.2, June 2023 | supports macOS 26 | supports macOS 26 |
+| Price | free, built in | free for personal use | $5/month, $39/year or $79 once | free |
+| Source code | closed | closed | closed | open, MIT |
+
+The other columns come from the vendors' own pages, read in December 2026.
+
+**Night Shift** is built in and needs nothing installed. That is its whole
+advantage. It has one slider and one schedule window. It cannot dim,
+Apple gives no Kelvin value for its warmest setting, and it has no deep red
+and no app exceptions. On external displays it depends on
+the display.
+
+**f.lux** set the standard: fades that start at sunset and run past bedtime,
+per-app disable, and the Darkroom mode. Nachtlicht copies its fade model on
+purpose. But its Mac build has not changed since June 2023 (v42.2, whose own
+notes say multiple displays do not work on Ventura), its warmest preset is
+1200 K, and it does not dim in normal use. It is closed source.
+
+**Sundown** is the app Nachtlicht is most like, and it was the main reference
+when Nachtlicht was designed: 500 K, real dimming, a flicker-free mode that
+holds the backlight and dims through the colour tables. All of that is fine.
+The price is not. It costs $5 a month, $39 a year, or $79 once for two
+computers. That is subscription pricing for something that writes 1024
+numbers into a gamma table a few times an evening, a job macOS has offered
+as one public function call since 2001. For $79 you could buy a warm desk
+lamp and still have money left over for a dimmer switch. Nachtlicht does the
+same job for nothing, and you can read every line of how it does it.
+
+What Nachtlicht does not do: it has no Intel or pre-macOS 26 support, its
+releases are not notarised, and its Extended features rely on private macOS
+interfaces that were measured on one Mac.
 
 ## Install
 
@@ -55,45 +99,6 @@ If you ran an earlier test build of the standard app, run
 the new Nachtlicht once first. Try `--dry-run` to see what it would do.
 Terminal may need permission to access other apps' data. Extended settings
 stay where they are and need no migration.
-
-## Uninstall
-
-1. In Settings, turn off Launch at login. Then quit Nachtlicht from its menu.
-2. Delete `/Applications/Nachtlicht.app` or
-   `/Applications/Nachtlicht Extended.app`.
-3. Delete `~/Library/Application Support/Nachtlicht/` (the standard build:
-   `~/Library/Containers/io.github.skomp.nachtlicht/`).
-4. Optional, to clear the installer record:
-   `pkgutil --forget io.github.skomp.nachtlicht.pkg` (standard) or
-   `pkgutil --forget io.github.skomp.nachtlicht.extended.pkg`
-
-## Recovering a dark screen
-
-Try these in order:
-
-1. Press ⌃⌥⌘0, the emergency reset (see below).
-2. Hold Shift while launching Nachtlicht. It starts disabled.
-3. Quit Nachtlicht, then delete or rename `config.json` (path under
-   "Settings"). It starts with defaults.
-4. Force quit Nachtlicht. macOS restores the display.
-
-After a config that could not be read, the popover shows a notice. Press
-Dismiss to hide it.
-
-## Build and install
-
-```sh
-scripts/build-app.sh                      # build/Nachtlicht.app (sandboxed, ad-hoc signed)
-scripts/build-app.sh --flavour extended   # build/Nachtlicht Extended.app (unsandboxed)
-scripts/build-app.sh --install            # also copy to /Applications
-scripts/build-app.sh --help               # all options
-```
-
-The standard build is sandboxed by default; pass `--no-sandbox` to turn that
-off. The extended build is unsandboxed by default. A sandboxed app must run
-from its bundle; a bare sandboxed executable is killed by macOS.
-
-Run the tests with `swift test`.
 
 ## Using it
 
@@ -254,49 +259,29 @@ Unsandboxed (Extended): `~/Library/Application Support/Nachtlicht/config.json`
 A corrupt or newer-schema file is copied to `config.json.corrupt` and defaults
 are used; the next save overwrites `config.json`.
 
-## How it differs from other tools
+## Recovering a dark screen
 
-Turn Night Shift off and quit f.lux while using Nachtlicht. They also change
-the display's colour and will fight with it.
+Try these in order:
 
-|  | Night Shift | f.lux | Sundown | Nachtlicht |
-|---|---|---|---|---|
-| Warmest setting | a slider, no Kelvin given | 1200 K | 500 K | 500 K, plus deep red |
-| Dims below the hardware minimum | no | only "dim on disable" | yes | yes, with a safety floor |
-| Profiles per day | one on/off window | yes | presets, stepped | four, anchored to sun, clock, bedtime or wake |
-| Pause for an app | no | yes | not mentioned | yes |
-| Ambient light, flicker reduction | no | no | flicker-free mode | Extended build |
-| Latest Mac release | ships with macOS | v42.2, June 2023 | supports macOS 26 | supports macOS 26 |
-| Price | free, built in | free for personal use | $5/month, $39/year or $79 once | free |
-| Source code | closed | closed | closed | open, MIT |
+1. Press ⌃⌥⌘0, the emergency reset (see below).
+2. Hold Shift while launching Nachtlicht. It starts disabled.
+3. Quit Nachtlicht, then delete or rename `config.json` (path under
+   "Settings"). It starts with defaults.
+4. Force quit Nachtlicht. macOS restores the display.
 
-The other columns come from the vendors' own pages, read in December 2026.
+After a config that could not be read, the popover shows a notice. Press
+Dismiss to hide it.
 
-**Night Shift** is built in and needs nothing installed. That is its whole
-advantage. It has one slider and one schedule window. It cannot dim,
-Apple gives no Kelvin value for its warmest setting, and it has no deep red
-and no app exceptions. On external displays it depends on
-the display.
+## Uninstall
 
-**f.lux** set the standard: fades that start at sunset and run past bedtime,
-per-app disable, and the Darkroom mode. Nachtlicht copies its fade model on
-purpose. But its Mac build has not changed since June 2023 (v42.2, whose own
-notes say multiple displays do not work on Ventura), its warmest preset is
-1200 K, and it does not dim in normal use. It is closed source.
-
-**Sundown** is the app Nachtlicht is most like, and it was the main reference
-when Nachtlicht was designed: 500 K, real dimming, a flicker-free mode that
-holds the backlight and dims through the colour tables. All of that is fine.
-The price is not. It costs $5 a month, $39 a year, or $79 once for two
-computers. That is subscription pricing for something that writes 1024
-numbers into a gamma table a few times an evening, a job macOS has offered
-as one public function call since 2001. For $79 you could buy a warm desk
-lamp and still have money left over for a dimmer switch. Nachtlicht does the
-same job for nothing, and you can read every line of how it does it.
-
-What Nachtlicht does not do: it has no Intel or pre-macOS 26 support, its
-releases are not notarised, and its Extended features rely on private macOS
-interfaces that were measured on one Mac.
+1. In Settings, turn off Launch at login. Then quit Nachtlicht from its menu.
+2. Delete `/Applications/Nachtlicht.app` or
+   `/Applications/Nachtlicht Extended.app`.
+3. Delete `~/Library/Application Support/Nachtlicht/` (the standard build:
+   `~/Library/Containers/io.github.skomp.nachtlicht/`).
+4. Optional, to clear the installer record:
+   `pkgutil --forget io.github.skomp.nachtlicht.pkg` (standard) or
+   `pkgutil --forget io.github.skomp.nachtlicht.extended.pkg`
 
 ## Known limitations
 
@@ -308,11 +293,16 @@ interfaces that were measured on one Mac.
 - Flicker reduction and ambient light rely on private interfaces measured on
   one Mac; they may not work on others or after a macOS update.
 
-Performance results are in `docs/performance.md`, accessibility notes in
-`docs/accessibility.md`, and CI and release steps in `docs/ci.md`.
+## Development
+
+Building from source, running the tests, the architecture decisions and the
+release steps are in [docs/development.md](docs/development.md). In short:
+
+```sh
+scripts/build-app.sh --install   # build and copy to /Applications
+swift test                       # run the tests
+```
 
 ## Licence
 
-MIT — see LICENSE.
-
-See `docs/manual-verification.md` for the on-device checklist.
+MIT — see [LICENSE](LICENSE).
