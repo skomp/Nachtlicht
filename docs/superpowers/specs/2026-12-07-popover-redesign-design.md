@@ -1,44 +1,94 @@
-# Popover redesign (design — DRAFT, still being brainstormed)
+# Popover redesign in Control Center style (design)
 
-Date: 2026-12-07. Status: decisions so far; not approved for building.
-Mockups: `.superpowers/brainstorm/94974-1796659326/content/popover-app.html`
-(option A), `popover-save.html`, `popover-lights.html`.
+Date: 2026-12-07. Piece toward skomp/Nachtlicht#3: the popover must hold the
+keyboard and MagSafe controls (pieces 2 and 3) without overloading it.
+Mockups (`.superpowers/brainstorm/94974-1796659326/content/`):
+`popover-app.html` (option A), `popover-cc-v2.html` (three states),
+`popover-schedule-row.html` (option A), `popover-final.html` (complete).
 
 ## Intent (owner, 2026-12-07)
 
 "We are not building a menubar menu, we are building an application." The
 popover should look like part of macOS: "the more it looks like mac os, the
 more the affordance for the actions is given." The big grey buttons waste
-space. Keyboard and MagSafe controls (skomp/Nachtlicht#3) must fit without
-overloading it.
+space; the owner's examples (Amphetamine, the Wi-Fi module) use menu rows.
+The popover must not get overwhelming.
 
-## Decided
+## Goals: the layout, top to bottom
 
-- **Control Center style** (mockup "The popover as a small app", option A):
-  - header with the app name and an on/off switch, like Control Center's
-    Wi-Fi module, and a status line under it ("Day → Evening · Manual until
-    21:30")
-  - Automatic as a switch row
-  - section "Screen": thick Control Center sliders with an icon inside and
-    the value at the right end, for temperature, brightness and deep red
-  - "Save to <phase>" during an override (rules: spec
-    `2026-12-07-schedule-tabs-design.md`, goal 4 and "Rules")
-  - section "Other lights" (Extended only): keyboard slider, MagSafe LED
-    switch
-  - Disable ›, Settings… ⌘, and Quit Nachtlicht ⌘Q as menu rows with
-    shortcuts, no buttons
-- Rejected: tabs in the popover (hides state, height jumps); a folded "Other
-  lights" section (the bedtime control is one click away); menu style with
-  thin faders (taller, less native).
-- The popover "Save to <phase>" button was first decided as a grey button
-  under the faders; in the Control Center layout it becomes a row in the
-  Screen section. To confirm.
+1. **Header:** "Nachtlicht" in bold and an on/off **switch** (like Control
+   Center's Wi-Fi module). Off = disabled indefinitely; on = enabled. Under
+   it the status line: the phase ("Night", "Day → Evening") or, when off,
+   "Off until 22:15" / "Off".
+2. **Config notice** (only after a config that could not be read): a yellow
+   box under the header with today's text and **Dismiss**.
+3. **"Follow schedule"** switch row (renamed from "Automatic" everywhere in
+   the app, Settings > General included). During an override the row's card
+   shows a second line: "Paused by your changes until 21:30" and a grey
+   **Resume** pill (today's "Resume schedule").
+4. **Section "Screen":**
+   - With Sync off and more than one display online: a **Display ›** row that
+     picks the display the sliders edit (today's picker).
+   - Three **Control Center sliders**: thick capsule, icon inside at the
+     left, value inside at the right: temperature ("3.300 K"), brightness
+     ("75 %"), deep red ("Deep red 6 %").
+   - During an override whose values differ from the "now" phase: "Keep these
+     values?" and a grey **Save to <phase>** pill (rules: spec
+     `2026-12-07-schedule-tabs-design.md`, goal 4, "Rules"; the core event
+     `.saveCurrentToProfile` exists on `main`).
+5. **Section "Other lights"** (Extended build only, hidden while off):
+   keyboard slider (piece 2) and **MagSafe LED** switch (piece 3). Until
+   those pieces land, the section is absent.
+6. **Menu rows:** **Turn off for ›** (15 minutes, 1 hour, Until tomorrow;
+   "Indefinitely" is the header switch), **Settings… ⌘,**, separator,
+   **Quit Nachtlicht ⌘Q**. Rows highlight on hover like menu items.
+7. **Bottom:** "⚠︎ Emergency shortcut unavailable" when it applies.
 
-## Open
+While off: the sliders stay usable but dimmed, and the section heading reads
+"Screen · changes apply when on" (today's "Changes apply when enabled").
 
-- What the header switch does, next to "Disable ›".
-- Where the existing conditional rows go: display picker (sync off, more
-  than one display), "Changes apply when enabled", the config recovery
-  notice, "Emergency shortcut unavailable".
-- Whether the keyboard slider stays in the popover (earlier recommendation:
-  keys and Control Center already control it).
+## Rules
+
+- Same behaviour as today for every control; this is a redesign of the
+  look and the grouping, not of the model. Moving a slider while following
+  the schedule still makes an override; Resume still ends it.
+- All buttons are grey (the owner rejected a blue button). The only blue is
+  the switches' "on" state and the slider fill, as in Control Center.
+- Accessibility: each slider keeps today's spoken values (`SpokenValues`),
+  adjustable with the arrow keys; switches are toggles; rows are buttons.
+
+## Non-goals
+
+- Keyboard and MagSafe behaviour (pieces 2 and 3); only their place.
+- Any model change besides the rename.
+- The Settings window keeps standard System Settings sliders (owner, after a
+  side-by-side; macOS makes the same split).
+
+## Anti-goals
+
+- No popover tabs; no folded sections (rejected with mockups).
+- The popover must not grow when no override runs.
+
+## Approaches
+
+- **Chosen: SwiftUI in today's `MenuBarExtra(.window)`**, with three small
+  components: a Control Center slider, switch rows (system switch toggle) and
+  menu rows (button with hover highlight and the shortcut at the right);
+  "Turn off for ›" is a SwiftUI `Menu` styled as a row. Control Center itself
+  is a custom window, not a menu. My call (the owner was shown both).
+- **Rejected: an AppKit `NSMenu` with hosted slider views.** Native rows and
+  keyboard navigation, but sliders inside menu items are fiddly, the menu
+  closes on every click, a live status line is awkward, and it is a rewrite.
+
+## Decided by the owner
+
+- Control Center style, not menu style; no tabs, no folding.
+- The three states (override, off, rare rows) as mocked.
+- "Follow schedule" with Resume inside its row (option A).
+- Grey pills, not blue.
+
+## Left to the builder
+
+- The component APIs and the exact sizes (match Control Center by eye).
+- Hover and keyboard focus for rows.
+- README text and screenshots (the owner retakes screenshots).
