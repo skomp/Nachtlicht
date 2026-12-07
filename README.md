@@ -83,6 +83,14 @@ check a download in the folder that holds both files with
    `/Applications/Nachtlicht.app` or `/Applications/Nachtlicht Extended.app`.
 4. Start the app from Applications. A menu bar icon appears.
 
+The Extended installer has one option, off by default: press **Customize** and
+tick **MagSafe LED control** to let Nachtlicht turn the MagSafe LED off at
+night while charging continues. It installs a small helper that runs as root
+(`/Library/PrivilegedHelperTools/io.github.skomp.nachtlicht.led-helper` and its
+launch daemon `/Library/LaunchDaemons/io.github.skomp.nachtlicht.led-helper.plist`).
+Without it, Nachtlicht shows no MagSafe controls. To add it later, run the
+installer again and tick the option.
+
 If the app is running, the installer quits it first, which restores the
 colours (and, for Extended, the backlight), and starts it again when the
 install is done. If it cannot quit within 10 s, the install fails. The installer window
@@ -298,6 +306,15 @@ Dismiss to hide it.
 4. Optional, to clear the installer record:
    `pkgutil --forget io.github.skomp.nachtlicht.pkg` (standard) or
    `pkgutil --forget io.github.skomp.nachtlicht.extended.pkg`
+5. If you installed MagSafe LED control (Extended), remove the helper. Stopping
+   it hands the LED back to macOS:
+
+   ```sh
+   sudo launchctl bootout system/io.github.skomp.nachtlicht.led-helper
+   sudo rm /Library/LaunchDaemons/io.github.skomp.nachtlicht.led-helper.plist
+   sudo rm /Library/PrivilegedHelperTools/io.github.skomp.nachtlicht.led-helper
+   sudo pkgutil --forget io.github.skomp.nachtlicht.extended.led-helper.pkg
+   ```
 
 ## Known limitations
 

@@ -20,7 +20,10 @@ Usage: scripts/build-app.sh [options]
                                /Applications.
   -h, --help                   Show this help.
 
-Output: build/Nachtlicht.app or build/Nachtlicht Extended.app
+Output: build/Nachtlicht.app or build/Nachtlicht Extended.app. The Extended
+app carries the MagSafe LED helper (signed with the same identity) in
+Contents/Library/LaunchServices/io.github.skomp.nachtlicht.led-helper; the app
+never runs it, build-pkg.sh installs it as an optional root launch daemon.
 USAGE
 }
 
@@ -91,6 +94,21 @@ sed -e "s|@EXECUTABLE@|$executable|g" \
     -e "s|@VERSION@|$version|g" \
     -e "s|@BUILD@|$build_number|g" \
     Resources/Info.plist.template >"$app/Contents/Info.plist"
+
+# The MagSafe LED helper rides inside the Extended app; build-pkg.sh takes it
+# from there. Nested code is signed before the app that contains it.
+if [[ "$flavour" == extended ]]; then
+    swift build -c release --product NachtlichtLEDHelper
+    helper_label=io.github.skomp.nachtlicht.led-helper
+    mkdir -p "$app/Contents/Library/LaunchServices"
+    helper="$app/Contents/Library/LaunchServices/$helper_label"
+    cp "$bin_dir/NachtlichtLEDHelper" "$helper"
+    helper_args=(--force --sign "$identity" --identifier "$helper_label")
+    if [[ "$identity" != "-" ]]; then
+        helper_args+=(--options runtime --timestamp)
+    fi
+    codesign "${helper_args[@]}" "$helper"
+fi
 
 sign_args=(--force --sign "$identity")
 if [[ "$sandbox" == 1 ]]; then

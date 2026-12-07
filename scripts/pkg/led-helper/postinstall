@@ -1,0 +1,19 @@
+#!/bin/bash
+# MagSafe LED helper postinstall: load the launch daemon. It does not run at
+# load; launchd starts it when Nachtlicht Extended first connects.
+# Never fails the install (Nachtlicht Extended then shows no MagSafe controls).
+# No "set -e" and no option handling: the installer passes package path,
+# destination, target volume and root. NACHTLICHT_HELPER_DRY_RUN=1 only reports.
+label=io.github.skomp.nachtlicht.led-helper
+volume="${3:-/}"
+plist="/Library/LaunchDaemons/$label.plist"
+if [ "$volume" != "/" ]; then
+    echo "not the running system ($volume): nothing to load"
+    exit 0
+fi
+if [ "${NACHTLICHT_HELPER_DRY_RUN:-}" = "1" ]; then
+    echo "would bootstrap: system $plist"
+    exit 0
+fi
+launchctl bootstrap system "$plist" >/dev/null 2>&1 || true
+exit 0

@@ -1,0 +1,17 @@
+#!/bin/bash
+# MagSafe LED helper preinstall: unload a running or loaded helper so the new
+# binary replaces it. The helper hands the LED back to macOS on SIGTERM.
+# Never fails the install. No "set -e" and no option handling: the installer
+# passes package path, destination, target volume and root.
+# NACHTLICHT_HELPER_DRY_RUN=1 only reports.
+label=io.github.skomp.nachtlicht.led-helper
+if ! launchctl print "system/$label" >/dev/null 2>&1; then
+    echo "not loaded: $label"
+    exit 0
+fi
+if [ "${NACHTLICHT_HELPER_DRY_RUN:-}" = "1" ]; then
+    echo "would boot out: system/$label"
+    exit 0
+fi
+launchctl bootout "system/$label" >/dev/null 2>&1 || true
+exit 0
