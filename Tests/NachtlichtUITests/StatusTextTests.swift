@@ -132,4 +132,22 @@ struct StatusTextTests {
         #expect(kelvinValueText(500, locale: locale) == "500 K")
         #expect(deepRedValueText(0.06) == "Deep red 6 %")
     }
+
+    @Test func saveToPhaseOnlyDuringAnOverrideThatDiffers() {
+        let phase = DisplayAdjustment(kelvin: 3300, deepRed: 0.06, brightness: 0.75)
+        var mine = phase
+        mine.kelvin = 2900
+        var sameShown = phase
+        sameShown.kelvin = 3300.3
+        sameShown.brightness = 0.7504
+        let steady = target(active: .night, to: nil, next: .morning)
+        #expect(offersSaveToPhase(status: .override(until: t), keepable: mine, phase: phase))
+        #expect(offersSaveToPhase(status: .override(until: nil), keepable: mine, phase: phase))
+        #expect(!offersSaveToPhase(status: .override(until: t), keepable: sameShown, phase: phase))
+        #expect(!offersSaveToPhase(status: .override(until: t), keepable: nil, phase: phase))
+        #expect(!offersSaveToPhase(status: .automatic(steady), keepable: mine, phase: phase))
+        #expect(!offersSaveToPhase(status: .manual, keepable: mine, phase: phase))
+        #expect(!offersSaveToPhase(status: .disabled(until: nil), keepable: mine, phase: phase))
+        #expect(!offersSaveToPhase(status: .exception(appName: "Photoshop"), keepable: mine, phase: phase))
+    }
 }

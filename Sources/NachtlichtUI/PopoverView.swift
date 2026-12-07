@@ -20,125 +20,172 @@ struct PopoverView: View {
 
     var body: some View {
         let disabled = model.isDisabledNow
-        let clamped = effectiveBrightness > manual.brightness + 0.0005
-        VStack(alignment: .leading, spacing: 12) {
+        let status = model.status
+        let config = model.state.config
+        let target = Schedule.target(at: model.clock(), schedule: config.schedule, calendar: model.calendar)
+
+        VStack(alignment: .leading, spacing: 0) {
+            header(disabled: disabled, status: status, target: target)
+
             if model.configRecovered {
-                HStack(alignment: .top, spacing: 8) {
-                    Text(recoveryNoticeText(backupWritten: model.configBackupWritten))
+                recoveryNotice
+            }
+
+            Divider().padding(.horizontal, popoverInset).padding(.vertical, 6)
+
+            followScheduleCard(status: status)
+
+            screenSection(disabled: disabled, status: status)
+
+            Divider().padding(.horizontal, popoverInset).padding(.vertical, 6)
+
+            MenuRowMenu(title: "Turn off for", accessibilityLabel: "Turn off Nachtlicht for") {
+                Button("15 minutes") { model.send(.disable(.minutes(15))) }
+                Button("1 hour") { model.send(.disable(.minutes(60))) }
+                Button("Until tomorrow") { model.send(.disable(.untilTomorrow)) }
+            }
+            MenuRow(title: "Settings…", shortcut: ",", accessibilityLabel: "Open settings") {
+                openSettings()
+                NSApp.activate()
+            }
+
+            Divider().padding(.horizontal, popoverInset).padding(.vertical, 6)
+
+            MenuRow(title: "Quit Nachtlicht", shortcut: "q") { NSApplication.shared.terminate(nil) }
+
+            if model.hotKeyAttempted && !model.hotKeyRegistered {
+                Text("⚠︎ Emergency shortcut unavailable")
                     .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Button("Dismiss") { model.dismissRecoveryNotice() }
-                        .accessibilityLabel("Dismiss settings notice")
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, popoverInset)
+                    .padding(.top, 6)
+                    .accessibilityLabel("Emergency shortcut unavailable")
+            }
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+        .frame(width: 300)
+    }
+
+    /// "Nachtlicht" with the on/off switch, and the phase (or "Off until …") under it.
+    private func header(disabled: Bool, status: AppStatus, target: ScheduleTarget) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SwitchRow(
+                title: "Nachtlicht", bold: true,
+                isOn: Binding(get: { !disabled }, set: { model.send($0 ? .enable : .disable(.indefinitely)) }))
+            Text(popoverHeaderLine(for: status, target: target, calendar: model.calendar, locale: locale))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, popoverInset)
+    }
+
+    private var recoveryNotice: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(recoveryNoticeText(backupWritten: model.configBackupWritten))
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            PillButton(title: "Dismiss", accessibilityLabel: "Dismiss settings notice") {
+                model.dismissRecoveryNotice()
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.yellow.opacity(0.18)))
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+    }
+
+    /// The Follow schedule switch; during an override, "Paused by your changes" and Resume under it.
+    private func followScheduleCard(status: AppStatus) -> some View {
+        SwitchRow(
+            title: "Follow schedule",
+            isOn: Binding(get: { model.state.config.automatic }, set: { model.send(.setAutomatic($0)) })
+        ) {
+            if case .override(let until) = status {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(pausedLine(until: until, calendar: model.calendar, locale: locale))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    PillButton(title: "Resume", accessibilityLabel: "Resume schedule") {
+                        model.send(.resumeSchedule)
+                    }
                 }
             }
-            let status = model.status
-            Text(statusLine(for: status, calendar: model.calendar, locale: locale))
-                .font(.headline)
+        }
+        .padding(.horizontal, popoverInset)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.07)))
+        .padding(.horizontal, 10)
+    }
 
-            Toggle(
-                "Automatic",
-                isOn: Binding(
-                    get: { model.state.config.automatic }, set: { model.send(.setAutomatic($0)) })
-            )
-            .accessibilityLabel("Automatic")
+    /// "Screen": the display row (sync off, several displays), the three sliders and "Save to <phase>".
+    @ViewBuilder
+    private func screenSection(disabled: Bool, status: AppStatus) -> some View {
+        SectionHeading(text: disabled ? "Screen · changes apply when on" : "Screen")
+            .padding(.bottom, 4)
 
-            if case .override = status {
-                Button("Resume schedule") { model.send(.resumeSchedule) }
-                    .accessibilityLabel("Resume schedule")
-            }
-
-            let online = model.onlineDisplays
-            if online.count > 1 && !model.state.config.syncDisplays {
-                let names = pickerNames(online)
+        let online = model.onlineDisplays
+        if online.count > 1 && !model.state.config.syncDisplays {
+            let names = pickerNames(online)
+            let selected = model.state.selectedDisplay ?? online[0].key
+            MenuRowMenu(
+                title: "Display", value: names[selected] ?? online.first { $0.key == selected }?.name,
+                accessibilityLabel: "Display to adjust"
+            ) {
                 Picker(
                     "Display",
-                    selection: Binding(
-                        get: { model.state.selectedDisplay ?? online[0].key },
-                        set: { model.send(.selectDisplay($0)) })
+                    selection: Binding(get: { selected }, set: { model.send(.selectDisplay($0)) })
                 ) {
                     ForEach(online, id: \.key) { d in
                         Text(names[d.key] ?? d.name).tag(d.key)
                     }
                 }
-                .accessibilityLabel("Display to adjust")
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-
-            if disabled {
-                Text("Changes apply when enabled")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading) {
-                Text("Temperature ≈ \(Int(manual.kelvin.rounded())) K (nominal)")
-                Slider(
-                    value: Binding(get: { manual.kelvin }, set: { model.send(.setKelvin($0)) }),
-                    in: 500...6500
-                ) { Text("Color temperature") }
-                    .labelsHidden()
-                    .accessibilityLabel("Color temperature")
-                    .accessibilityValue("\(spokenKelvin(manual.kelvin)), nominal")
-            }
-
-            VStack(alignment: .leading) {
-                Text(
-                    clamped
-                        ? "Brightness \(percent(manual.brightness)) (floor-limited: \(percent(effectiveBrightness)))"
-                        : "Brightness \(percent(manual.brightness))")
-                Slider(
-                    value: Binding(get: { manual.brightness }, set: { model.send(.setBrightness($0)) }),
-                    in: 0...1
-                ) { Text("Brightness") }
-                    .labelsHidden()
-                    .accessibilityLabel("Brightness")
-                    .accessibilityValue(spokenBrightness(manual.brightness, effective: effectiveBrightness))
-            }
-
-            VStack(alignment: .leading) {
-                Text("Deep red \(percent(manual.deepRed))")
-                Slider(
-                    value: Binding(get: { manual.deepRed }, set: { model.send(.setDeepRed($0)) }),
-                    in: 0...1
-                ) { Text("Deep red") }
-                    .labelsHidden()
-                    .accessibilityLabel("Deep red")
-                    .accessibilityValue(spokenPercent(manual.deepRed))
-            }
-
-            if model.hotKeyAttempted && !model.hotKeyRegistered {
-                Text("Emergency shortcut unavailable")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
-            Divider()
-
-            if disabled {
-                Button("Enable") { model.send(.enable) }
-                    .accessibilityLabel("Enable Nachtlicht")
-            } else {
-                Menu("Disable") {
-                    Button("15 minutes") { model.send(.disable(.minutes(15))) }
-                    Button("1 hour") { model.send(.disable(.minutes(60))) }
-                    Button("Until tomorrow") { model.send(.disable(.untilTomorrow)) }
-                    Button("Indefinitely") { model.send(.disable(.indefinitely)) }
-                }
-                .accessibilityLabel("Disable Nachtlicht")
-            }
-
-            Button("Settings…") {
-                openSettings()
-                NSApp.activate()
-            }
-            .accessibilityLabel("Open settings")
-            Button("Quit Nachtlicht") { NSApplication.shared.terminate(nil) }
-                .accessibilityLabel("Quit Nachtlicht")
         }
-        .padding(14)
-        .frame(width: 280)
-    }
 
-    private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
+        VStack(spacing: 8) {
+            ControlSlider(
+                value: Binding(get: { manual.kelvin }, set: { model.send(.setKelvin($0)) }), in: 500...6500,
+                systemImage: "thermometer.sun", valueText: kelvinValueText(manual.kelvin, locale: locale),
+                accessibilityLabel: "Color temperature",
+                accessibilityValue: "\(spokenKelvin(manual.kelvin)), nominal")
+            ControlSlider(
+                value: Binding(get: { manual.brightness }, set: { model.send(.setBrightness($0)) }), in: 0...1,
+                systemImage: "sun.min",
+                valueText: sliderValueText(brightness: manual.brightness, effective: effectiveBrightness),
+                accessibilityLabel: "Brightness",
+                accessibilityValue: spokenBrightness(manual.brightness, effective: effectiveBrightness))
+            ControlSlider(
+                value: Binding(get: { manual.deepRed }, set: { model.send(.setDeepRed($0)) }), in: 0...1,
+                systemImage: "circle.fill", imageTint: .red, valueText: deepRedValueText(manual.deepRed),
+                accessibilityLabel: "Deep red", accessibilityValue: spokenPercent(manual.deepRed))
+        }
+        .opacity(disabled ? 0.5 : 1)
+        .padding(.horizontal, popoverInset)
+        .padding(.vertical, 4)
+
+        let phase = model.nowProfile
+        if offersSaveToPhase(
+            status: status, keepable: model.keepableAdjustment,
+            phase: model.state.config.schedule[phase].adjustment)
+        {
+            HStack {
+                Text("Keep these values?")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                PillButton(title: "Save to \(phase.title)") { model.send(.saveCurrentToProfile(phase)) }
+                    .accessibilityHint("Copies temperature, brightness and deep red into \(phase.title)")
+            }
+            .padding(.horizontal, popoverInset)
+            .padding(.vertical, 4)
+        }
+    }
 }
 
 /// The text of the settings-recovery notice; it promises a backup only when one was written.

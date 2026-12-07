@@ -103,6 +103,13 @@ func kelvinValueText(_ kelvin: Double, locale: Locale) -> String {
 /// The deep red slider's value text; the slider's icon alone does not say what it is.
 func deepRedValueText(_ deepRed: Double) -> String { "Deep red " + percentText(deepRed) }
 
+/// Whether the popover offers "Save to <phase>": only during an override (as Resume), and only when
+/// the hand-made values differ from the phase's at the precision the sliders show.
+func offersSaveToPhase(status: AppStatus, keepable: DisplayAdjustment?, phase: DisplayAdjustment) -> Bool {
+    guard case .override = status, let keepable else { return false }
+    return !sameAtDisplayedPrecision(keepable, phase)
+}
+
 private extension AppStatus {
     var automaticTarget: ScheduleTarget? {
         if case .automatic(let t) = self { return t }
