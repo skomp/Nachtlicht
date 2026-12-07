@@ -18,17 +18,20 @@ Keyboard column: "yes" means a standard SwiftUI control (Tab with Full Keyboard 
 |---|---|---|---|---|
 | Recovery notice text | its text (names the backup file only if one was written) | - | n/a | none |
 | Dismiss | Dismiss settings notice | - | yes | none |
-| Status line | text | - | n/a | none |
-| Automatic toggle | Automatic | on/off | yes | none |
-| Resume schedule | Resume schedule | - | yes | none |
-| Display picker | Display to adjust | selected name | yes | none |
-| Colour temperature slider | Color temperature | "3400 kelvin, nominal" (was "3400 Kelvin, nominal") | yes | this task |
-| Brightness slider | Brightness | "37 percent" or "10 percent, floor-limited 25 percent" (was "37 %") | yes | this task |
-| Deep red slider | Deep red | "37 percent" (was "37 %") | yes | this task |
+| On/off switch (header) | Nachtlicht | on/off | yes | popover redesign: replaces the Enable / Disable menu's "Indefinitely" |
+| Header line | text: the profile, "Off until 22:15", "Paused while <app> is in front" | - | n/a | none |
+| Follow schedule switch | Follow schedule (was "Automatic") | on/off | yes | popover redesign |
+| Paused line | text "Paused by your changes until 21:30" | - | n/a | popover redesign |
+| Resume | Resume schedule | - | yes | none |
+| Display row (menu) | Display to adjust | selected name | yes | popover redesign: a menu row instead of a picker |
+| Colour temperature slider | Color temperature | "3400 kelvin, nominal" (was "3400 Kelvin, nominal") | yes (custom slider: arrow keys when focused; VoiceOver adjustable in twentieths) | this task |
+| Brightness slider | Brightness | "37 percent" or "10 percent, floor-limited 25 percent" (was "37 %") | yes (as above) | this task |
+| Deep red slider | Deep red | "37 percent" (was "37 %") | yes (as above) | this task |
+| Save to <profile> | Save to <profile>, hint "Copies temperature, brightness and deep red into <profile>" | - | yes | popover redesign |
+| Turn off for (menu) | Turn off Nachtlicht for | - | yes | popover redesign (was "Disable Nachtlicht") |
+| Settings | Open settings | - | yes (⌘,) | none |
+| Quit | Quit Nachtlicht | - | yes (⌘Q) | none |
 | Emergency shortcut unavailable | red text, says so in words | - | n/a | none (text cue present) |
-| Enable / Disable menu | Enable Nachtlicht / Disable Nachtlicht | - | yes | none |
-| Settings | Open settings | - | yes | none |
-| Quit | Quit Nachtlicht | - | yes | none |
 
 Focus order follows the visual top-to-bottom order.
 

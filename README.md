@@ -8,7 +8,7 @@ unreadable.
 Requires Apple Silicon and macOS 26 or later. Free and open source (MIT).
 
 <p align="center">
-  <img src="docs/images/popover.png" width="286" alt="The Nachtlicht popover: Automatic on, the Night profile with temperature, brightness and deep red sliders, and Disable, Settings and Quit buttons">
+  <img src="docs/images/popover.png" width="286" alt="The Nachtlicht popover: the Nachtlicht switch on, the Night profile, Follow schedule on, temperature, brightness and deep red sliders, and the rows Turn off for, Settings and Quit">
 </p>
 
 Screenshots never show the tint: macOS applies the colour after it captures
@@ -102,14 +102,19 @@ stay where they are and need no migration.
 
 ## Using it
 
-- Open the menu bar icon to set temperature and brightness.
-- Disable offers 15 min, 1 hour, Until tomorrow (next 06:00) and Indefinitely.
+- Open the menu bar icon to set temperature, brightness and deep red. The
+  popover looks like a Control Center module: the switch beside "Nachtlicht"
+  turns it on and off (off stays off until you switch it on), and the line
+  under it names the profile on screen or says "Off until 22:15".
+- "Turn off for" offers 15 minutes, 1 hour and Until tomorrow (next 06:00).
+  While off, the sliders stay usable but dimmed; changes apply when it is on
+  again.
 - The safety floor defaults to 3 % and can be set from 1 % to 20 %.
 - Holding Shift while launching starts Nachtlicht disabled (this is saved).
 
 ### Schedule
 
-Switch Automatic on to follow a daily schedule of four profiles. Each profile
+Switch Follow schedule on to follow a daily schedule of four profiles. Each profile
 has its own temperature, brightness and deep red, a start and a fade time. A
 fade starts at its anchor and runs over the profile's fade time, as in f.lux.
 Settings > Schedule starts with today's schedule as a coloured bar (each moment
@@ -122,7 +127,7 @@ temperature, brightness and deep red of a manual override (or of Manual mode)
 into that profile, never its start or fade. Saving into the profile on screen
 ends the override; during that profile's fade, the override stays until the
 fade has finished, so the screen does not jump. The button is off when there
-is no manual override and Automatic is on, or when the values already match.
+is no manual override and Follow schedule is on, or when the values already match.
 Moving a temperature, brightness or deep red slider of the
 profile on screen changes it directly. Moving one of another profile, or while a manual
 adjustment, a disable or an exception app is in front of the schedule, shows
@@ -151,11 +156,13 @@ before wake time); Settings then shows "Skipped today (…)". The rules are in
 
 ### Manual overrides
 
-While Automatic is on, moving a slider creates a manual override ("Manual
-until …"). It lasts until the next profile, 1 h, 3 h, or until you press
-"Resume schedule"; General settings chooses which. "Until the next profile"
+While Follow schedule is on, moving a slider creates a manual override. The
+popover then says "Paused by your changes until …" under Follow schedule, with
+a Resume button, and offers "Save to <profile>" to keep the values in the
+profile on screen. The override lasts until the next profile, 1 h, 3 h, or
+until you press Resume; General settings chooses which. "Until the next profile"
 means until the next profile's fade has finished, so the screen never jumps
-back to the profile it is leaving. Switching Automatic off returns to Manual
+back to the profile it is leaving. Switching Follow schedule off returns to Manual
 mode.
 
 ### Location and privacy
@@ -178,7 +185,7 @@ Settings > Displays lists every connected display and every one remembered.
 
 - "Sync displays" (on by default) gives every display the same settings. Turn
   it off to set a display on its own: pick it in the popover, then use the
-  sliders. The popover shows its display picker only when more than one
+  sliders. The popover shows its Display row only when more than one
   display is online and Sync is off.
 - Renderer: Automatic, Gamma table or Overlay. A display that gamma cannot
   drive uses the overlay, a click-through dimming window. The overlay dims and
