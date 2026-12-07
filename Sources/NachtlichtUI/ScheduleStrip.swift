@@ -114,7 +114,7 @@ func stripSentence(status: AppStatus, schedule target: ScheduleTarget, calendar:
     case .automatic:
         return now
     case .manual:
-        return "Automatic is off, so the schedule is not applied."
+        return "Follow schedule is off, so the schedule is not applied."
     case .override, .disabled, .exception:
         let profile = target.transitioningTo.map { "\(target.activeProfile.title) → \($0.title)" }
             ?? target.activeProfile.title

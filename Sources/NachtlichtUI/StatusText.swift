@@ -60,3 +60,52 @@ func locationCaption(location: GeoLocation?, on day: Date, calendar: Calendar, l
     return "Sunrise " + timeString(times.sunrise, calendar: calendar, locale: locale)
         + ", sunset " + timeString(times.sunset, calendar: calendar, locale: locale)
 }
+
+// MARK: - Popover (Control Center layout)
+
+/// The line under the popover's title: "Off" or "Off until 22:15" while off, the exception app or
+/// "Manual" when the schedule is not in charge, otherwise the schedule's phase ("Night",
+/// "Day → Evening"). During an override the phase stays; the Follow schedule row says it is paused.
+func popoverHeaderLine(for status: AppStatus, target: ScheduleTarget, calendar: Calendar, locale: Locale) -> String {
+    switch status {
+    case .disabled(let until):
+        guard let until else { return "Off" }
+        return "Off until " + timeString(until, calendar: calendar, locale: locale)
+    case .exception, .manual:
+        return statusLine(for: status, calendar: calendar, locale: locale)
+    case .override, .automatic:
+        let phase = (status.automaticTarget ?? target)
+        if let to = phase.transitioningTo { return "\(phase.activeProfile.title) → \(to.title)" }
+        return phase.activeProfile.title
+    }
+}
+
+/// The second line of the Follow schedule row during an override.
+func pausedLine(until: Date?, calendar: Calendar, locale: Locale) -> String {
+    guard let until else { return "Paused by your changes" }
+    return "Paused by your changes until " + timeString(until, calendar: calendar, locale: locale)
+}
+
+/// A fraction as a whole percent, "75 %".
+func percentText(_ v: Double) -> String { "\(Int((v * 100).rounded())) %" }
+
+/// The brightness slider's value text; when the safety floor lifts the result, both values.
+func sliderValueText(brightness: Double, effective: Double) -> String {
+    let set = percentText(brightness)
+    return effective > brightness + 0.0005 ? "\(set) · floor \(percentText(effective))" : set
+}
+
+/// The temperature slider's value text, grouped as the locale groups numbers ("3.300 K", "3,300 K").
+func kelvinValueText(_ kelvin: Double, locale: Locale) -> String {
+    Int(kelvin.rounded()).formatted(.number.locale(locale)) + " K"
+}
+
+/// The deep red slider's value text; the slider's icon alone does not say what it is.
+func deepRedValueText(_ deepRed: Double) -> String { "Deep red " + percentText(deepRed) }
+
+private extension AppStatus {
+    var automaticTarget: ScheduleTarget? {
+        if case .automatic(let t) = self { return t }
+        return nil
+    }
+}

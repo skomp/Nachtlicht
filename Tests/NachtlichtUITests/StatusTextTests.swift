@@ -83,4 +83,53 @@ struct StatusTextTests {
         let c = locationCaption(location: GeoLocation(latitude: 51.5, longitude: -0.12), on: day, calendar: calendar, locale: locale)
         #expect(c.hasPrefix("Sunrise ") && c.contains(", sunset "))
     }
+
+    // MARK: - Popover (Control Center layout)
+
+    /// 22:15 UTC on the day of `t`.
+    var at2215: Date { calendar.startOfDay(for: t).addingTimeInterval(22 * 3600 + 15 * 60) }
+
+    @Test func headerLineWhenOff() {
+        let steady = target(active: .night, to: nil, next: .morning)
+        #expect(popoverHeaderLine(for: .disabled(until: nil), target: steady, calendar: calendar, locale: locale) == "Off")
+        #expect(popoverHeaderLine(for: .disabled(until: at2215), target: steady, calendar: calendar, locale: locale)
+            == "Off until 22:15")
+    }
+
+    @Test func headerLineShowsThePhase() {
+        let steady = target(active: .night, to: nil, next: .morning)
+        let fading = target(active: .day, to: .evening, next: .night)
+        #expect(popoverHeaderLine(for: .automatic(steady), target: steady, calendar: calendar, locale: locale) == "Night")
+        #expect(popoverHeaderLine(for: .automatic(fading), target: fading, calendar: calendar, locale: locale)
+            == "Day → Evening")
+        #expect(popoverHeaderLine(for: .override(until: at2215), target: steady, calendar: calendar, locale: locale)
+            == "Night")
+        #expect(popoverHeaderLine(for: .override(until: nil), target: fading, calendar: calendar, locale: locale)
+            == "Day → Evening")
+    }
+
+    @Test func headerLineExceptionAndManual() {
+        let steady = target(active: .night, to: nil, next: .morning)
+        #expect(popoverHeaderLine(for: .exception(appName: "Photoshop"), target: steady, calendar: calendar, locale: locale)
+            == "Paused while Photoshop is in front")
+        #expect(popoverHeaderLine(for: .manual, target: steady, calendar: calendar, locale: locale) == "Manual")
+    }
+
+    @Test func pausedLineWithAndWithoutExpiry() {
+        #expect(pausedLine(until: at2215, calendar: calendar, locale: locale) == "Paused by your changes until 22:15")
+        #expect(pausedLine(until: nil, calendar: calendar, locale: locale) == "Paused by your changes")
+    }
+
+    @Test func brightnessValueText() {
+        #expect(sliderValueText(brightness: 0.75, effective: 0.75) == "75 %")
+        #expect(sliderValueText(brightness: 0.75, effective: 0.7504) == "75 %")
+        #expect(sliderValueText(brightness: 0.30, effective: 0.45) == "30 % · floor 45 %")
+    }
+
+    @Test func kelvinAndDeepRedValueTexts() {
+        #expect(kelvinValueText(3300.4, locale: Locale(identifier: "de_DE")) == "3.300 K")
+        #expect(kelvinValueText(3300, locale: locale) == "3,300 K")
+        #expect(kelvinValueText(500, locale: locale) == "500 K")
+        #expect(deepRedValueText(0.06) == "Deep red 6 %")
+    }
 }

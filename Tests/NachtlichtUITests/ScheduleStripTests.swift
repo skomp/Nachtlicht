@@ -90,7 +90,7 @@ private func target(_ t: Date) -> ScheduleTarget { Schedule.target(at: t, schedu
         #expect(line(.override(until: at(2026, 12, 6, 21, 15))) == "Now: Manual until 21:15. Schedule: Evening.")
         #expect(line(.disabled(until: nil)) == "Now: Disabled. Schedule: Evening.")
         #expect(line(.exception(appName: "Photoshop")) == "Now: Paused while Photoshop is in front. Schedule: Evening.")
-        #expect(line(.manual) == "Automatic is off, so the schedule is not applied.")
+        #expect(line(.manual) == "Follow schedule is off, so the schedule is not applied.")
         var fading = evening
         fading.transitioningTo = .night
         #expect(line(.override(until: nil)) == "Now: Manual. Schedule: Evening.")
