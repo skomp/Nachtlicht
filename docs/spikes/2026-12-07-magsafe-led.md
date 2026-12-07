@@ -44,8 +44,29 @@ where the owner sleeps, and charging must go on. The programs are in
   `keyboard-probe.swift`.
 - One built-in keyboard, ID `95158272`: brightness `0.22015534`,
   auto-brightness on, ambient feature available.
-- **No write was tried.** The LEDs are white, so the keyboard can only be
-  dimmed, never warmed.
+- The LEDs are white, so the keyboard can only be dimmed, never warmed.
+
+### Write test (same day, later)
+
+Program: `keyboard-write.swift`. Run while nobody typed, so macOS had the
+keyboard idle-dimmed.
+
+- Before: `brightnessForKeyboard` 0.0, auto-brightness on,
+  `isBacklightDimmedOnKeyboard` **true**, `isBacklightSuppressedOnKeyboard`
+  **true**. Idle dimming is set to 5 s on this Mac.
+- First run without `suspendIdleDimming`: every set returned `true`, but the
+  level read 0.0 throughout. While the keyboard is idle-dimmed, a set has no
+  visible effect.
+- Second run: `suspendIdleDimming:true` → dimmed false. Auto-brightness off,
+  `setBrightness:0.6` → brightness 0.6, `backlightLevelForKeyboard` 8.836.
+  `setBrightness:0.1 fadeSpeed:1000 commit:true` → 0.1 after the fade
+  (`backlightLevel` 1.556 at 0.3 s; the fade looked done by then).
+- Restore: `suspendIdleDimming:false`, level and auto-brightness set back;
+  read back 0.0 and auto on, as before.
+
+Consequences: Nachtlicht can set and fade the keyboard level. macOS's idle
+dimming and ambient suppression still switch it off on top of that, which is
+what the owner wants at night anyway; a held level only matters while typing.
 
 ## Consequences
 
