@@ -74,3 +74,14 @@ what the owner wants at night anyway; a held level only matters while typing.
   in the Extended build) and must write `01` again after each power-source
   change. Handing back to macOS is a write of `00`.
 - No-software workaround: charging through a USB-C port has no LED.
+
+### Level with "Adjust keyboard brightness in low light" on (same day)
+
+Program: `keyboard-auto.swift`. Auto-brightness stayed **on**; idle dimming
+suspended for the test. `setBrightness:0.6` → level 0.6 and
+`backlightLevel` 8.836 at 0.5, 2 and 4 s; auto still on. Restored to 0.0, auto on.
+
+So Nachtlicht does not need to switch the system's auto-brightness off to set
+a level. Not measured: whether auto-brightness moves the level later, when
+the room light changes. Nachtlicht leaves the system's keyboard settings
+(auto-brightness, "turn off after inactivity") as they are.
