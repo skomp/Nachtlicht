@@ -384,4 +384,4 @@ Result:
 
 **98. Whole row opens the menu** (Nachtlicht#4). Open the popover and click "Turn off for" in the empty middle of the row, then near its left and right edges. With two displays and "Sync displays" off, do the same on the "Display" row.
 Expected: every click inside the grey hover highlight opens the menu; the highlight still appears on hover. Pick nothing (press Esc) unless you want Nachtlicht off.
-Result:
+Result: 2026-12-12, Extended 1.1.1 test installer on the owner's Mac: passed for "Turn off for". Display row not checked (one display).
