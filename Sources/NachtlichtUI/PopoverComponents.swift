@@ -221,13 +221,16 @@ struct MenuRowMenu<Content: View>: View {
         Menu {
             content
         } label: {
+            // The highlight goes inside the label: with the plain style a `Menu` takes clicks only
+            // where its label is hit-testable, and `RowHighlight` makes the whole row so. Applied
+            // outside the `Menu`, only the text and the "›" opened it.
             RowLabel(title: title, value: value, trailing: "›")
+                .modifier(RowHighlight())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .accessibilityLabel(accessibilityLabel ?? title)
-        .modifier(RowHighlight())
     }
 }
 

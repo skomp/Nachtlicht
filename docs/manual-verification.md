@@ -379,3 +379,9 @@ Result:
 **97. Availability on open.** Start Nachtlicht Extended, then boot out the helper (`sudo launchctl bootout system/io.github.skomp.nachtlicht.led-helper`) and open the popover; bootstrap it again and reopen the popover.
 Expected: the MagSafe switch disappears and comes back.
 Result:
+
+## Popover menu rows
+
+**98. Whole row opens the menu** (Nachtlicht#4). Open the popover and click "Turn off for" in the empty middle of the row, then near its left and right edges. With two displays and "Sync displays" off, do the same on the "Display" row.
+Expected: every click inside the grey hover highlight opens the menu; the highlight still appears on hover. Pick nothing (press Esc) unless you want Nachtlicht off.
+Result:
