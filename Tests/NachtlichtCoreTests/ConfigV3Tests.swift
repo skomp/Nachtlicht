@@ -168,7 +168,12 @@ private func write(_ text: String, to dir: URL) throws {
 
     @Test func defaultsV3() {
         #expect(NachtlichtConfig.currentSchemaVersion == 3)
-        #expect(Shortcuts.defaults.count == ShortcutAction.allCases.count)
+        // Every action has a default except Start next phase, which is unbound until the user sets one.
+        #expect(Shortcuts.defaults.count == ShortcutAction.allCases.count - 1)
+        #expect(Shortcuts.defaults[.startNextPhase] == nil)
+        let json = #"{"startNextPhase":{"keyCode":45,"modifiers":6400}}"#.data(using: .utf8)!
+        #expect(try! JSONDecoder().decode([String: KeyCombo].self, from: json).keys.compactMap(ShortcutAction.init(rawValue:))
+            == [.startNextPhase])
         #expect(Shortcuts.warmerStepMired == 25)
         #expect(Shortcuts.brightnessStep == 0.05)
         #expect(NachtlichtConfig.defaults.syncDisplays)

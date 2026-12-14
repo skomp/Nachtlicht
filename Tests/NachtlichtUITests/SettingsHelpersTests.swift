@@ -156,6 +156,7 @@ struct ComboValidationTests {
     @Test func everyActionHasATitle() {
         #expect(ShortcutAction.allCases.map(\.title) == [
             "Emergency reset", "Enable or disable", "Warmer", "Cooler", "Brighter", "Dimmer", "Toggle deep red",
+            "Start next phase",
         ])
     }
 }

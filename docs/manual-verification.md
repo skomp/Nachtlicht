@@ -385,3 +385,31 @@ Result:
 **98. Whole row opens the menu** (Nachtlicht#4). Open the popover and click "Turn off for" in the empty middle of the row, then near its left and right edges. With two displays and "Sync displays" off, do the same on the "Display" row.
 Expected: every click inside the grey hover highlight opens the menu; the highlight still appears on hover. Pick nothing (press Esc) unless you want Nachtlicht off.
 Result: 2026-12-12, Extended 1.1.1 test installer on the owner's Mac: passed for "Turn off for". Display row not checked (one display).
+
+## Start the next phase early
+
+Easiest before the wake time, with Night on screen. Watch the fade with the popover open; the sliders move.
+
+**99. Start now.** Before 07:00 (default wake time), open the popover and press Start now beside "Morning at 07:00".
+Expected: the header says "Night → Morning", the card "Morning started early" in orange with Resume. The screen fades to Morning over 30 min (no jump at the click), then the header says "Morning". At 07:30 the card says "Day at …" again and the screen does not change.
+Result:
+
+**100. Resume.** Start Morning early, wait a few minutes, press Resume.
+Expected: a short animated change back to the schedule's look (Night); the card shows "Morning at 07:00" and Start now again.
+Result:
+
+**101. Slider during the fade.** Start Morning early, then move the brightness slider during the fade.
+Expected: the fade stops; the card says "Paused until 07:30" with Resume; "Save to Night" is offered (the schedule is back in Night under the override).
+Result:
+
+**102. Quit and relaunch.** Start Morning early, wait until the fade has finished, quit Nachtlicht and start it again.
+Expected: Morning is still on screen and the card still says "Morning started early".
+Result:
+
+**103. MagSafe LED (Extended, with the option).** With Night's LED off, start Morning early.
+Expected: the LED stays dark during the 30 min fade and comes back when the fade ends.
+Result:
+
+**104. Shortcut.** Set a shortcut for "Start next phase" in Settings > Shortcuts, then press it before the wake time.
+Expected: the same as pressing Start now. Pressing it again during the fade changes nothing.
+Result:

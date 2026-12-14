@@ -370,6 +370,7 @@ public final class AppModel {
         case .brighter: .stepBrighter
         case .dimmer: .stepDimmer
         case .toggleDeepRed: .toggleDeepRed
+        case .startNextPhase: .startNextPhase
         }
     }
 

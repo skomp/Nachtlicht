@@ -9,7 +9,8 @@ import Testing
 
     @Test func defaultsPlanEmergencyFirstThenAllCasesOrder() {
         let plan = HotKeyPlan.make(Shortcuts.defaults)
-        #expect(plan.attempts.map(\.action) == ShortcutAction.allCases)
+        // Every action with a default; Start next phase has none.
+        #expect(plan.attempts.map(\.action) == ShortcutAction.allCases.filter { $0 != .startNextPhase })
         #expect(plan.attempts.first?.action == .emergencyReset)
         #expect(plan.preFailed.isEmpty)
         #expect(!plan.emergencyFellBack)

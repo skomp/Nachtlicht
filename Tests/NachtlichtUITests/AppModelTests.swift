@@ -981,6 +981,7 @@ struct AppModelTests {
         #expect(name(AppModel.event(for: .brighter, disabledNow: false)) == name(.stepBrighter))
         #expect(name(AppModel.event(for: .dimmer, disabledNow: false)) == name(.stepDimmer))
         #expect(name(AppModel.event(for: .toggleDeepRed, disabledNow: false)) == name(.toggleDeepRed))
+        #expect(name(AppModel.event(for: .startNextPhase, disabledNow: false)) == name(.startNextPhase))
     }
 
     @Test func shortcutTogglesDisable() throws {

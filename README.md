@@ -188,6 +188,19 @@ means until the next profile's fade has finished, so the screen never jumps
 back to the profile it is leaving. Switching Follow schedule off returns to Manual
 mode.
 
+### Starting the next profile early
+
+Woke up before your wake time? While the schedule is in charge, the Follow
+schedule card names the next profile ("Morning at 07:00") with a **Start now**
+button. It fades from what is on screen into that profile over the profile's
+own fade time (30 minutes for Morning by default), then keeps that profile.
+When the profile's normal fade would have finished, the schedule takes over
+again; it shows the same values then, so nothing jumps. Only that one profile
+comes early; the others keep their times. Meanwhile the card says "Morning
+started early" with Resume, which goes straight back to the schedule. Moving a
+slider turns it into a normal manual override. A shortcut for it can be set in
+Settings > Shortcuts.
+
 ### Location and privacy
 
 Location is optional. Enter it by hand or press "Use current location". It is
@@ -239,6 +252,7 @@ refused). Defaults:
 | Brighter | ⌃⌥⌘↑ |
 | Dimmer | ⌃⌥⌘↓ |
 | Toggle deep red | ⌃⌥⌘D |
+| Start next phase | none (set your own) |
 
 A step is 25 mired for temperature and 5 points for brightness. If another
 app already uses a combo, the row says "Unavailable".

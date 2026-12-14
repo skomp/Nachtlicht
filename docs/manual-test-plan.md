@@ -139,6 +139,19 @@ test of the helper.
 | 5 | 95 | Fades, with a profile set a few minutes ahead |
 | 6 | 93 | Full charge: leave it overnight with `log stream` running |
 
+## Session J: start the next phase early (about 45 min, before the wake time)
+
+Needs a build with the feature (branch `feat/start-next-phase`, or main after it
+is merged). Best on a morning when you wake early anyway.
+
+| Order | Items | Note |
+|---|---|---|
+| 1 | 99 | Start now, watch the fade, look again after 07:30 |
+| 2 | 100, 101 | On another morning, or with a profile set a little ahead |
+| 3 | 102 | Quit and relaunch during the hold |
+| 4 | 103 | Extended with MagSafe LED control |
+| 5 | 104 | Set the shortcut first |
+
 ## Not now
 
 - **16, 48:** first launch of M2 and M3a over old configs. The builds they

@@ -2,6 +2,8 @@ import Foundation
 
 public enum ShortcutAction: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
     case emergencyReset, toggleDisable, warmer, cooler, brighter, dimmer, toggleDeepRed
+    /// Unbound by default (not in `Shortcuts.defaults`).
+    case startNextPhase
 }
 
 /// A Carbon virtual key code and Carbon modifier mask. Core is Foundation-only, so the constants are numeric.

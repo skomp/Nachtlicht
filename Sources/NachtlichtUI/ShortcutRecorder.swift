@@ -12,6 +12,7 @@ extension ShortcutAction {
         case .brighter: "Brighter"
         case .dimmer: "Dimmer"
         case .toggleDeepRed: "Toggle deep red"
+        case .startNextPhase: "Start next phase"
         }
     }
 }
