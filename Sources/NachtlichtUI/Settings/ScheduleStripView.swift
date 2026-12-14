@@ -71,7 +71,7 @@ struct ScheduleStripView: View {
                 Text(stripSentence(status: status, schedule: target, calendar: calendar, locale: locale))
                     .font(.callout)
                 Spacer()
-                if case .override = status {
+                if status.offersResume {
                     Button("Resume schedule") { model.send(.resumeSchedule) }
                         .accessibilityLabel("Resume schedule")
                 }

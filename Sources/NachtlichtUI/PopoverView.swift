@@ -108,8 +108,8 @@ struct PopoverView: View {
             isOn: Binding(get: { model.state.config.automatic }, set: { model.send(.setAutomatic($0)) })
         ) {
             HStack(alignment: .center, spacing: 8) {
-                if case .override(let until) = status {
-                    Text(pausedLine(until: until, calendar: model.calendar, locale: locale))
+                if let paused = pausedCardLine(status, calendar: model.calendar, locale: locale) {
+                    Text(paused)
                         .font(.system(size: 12))
                         .foregroundStyle(.orange)
                         .lineLimit(1)
@@ -126,6 +126,11 @@ struct PopoverView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    if case .automatic(let scheduled) = status {
+                        PillButton(title: "Start now", accessibilityLabel: "Start \(scheduled.nextProfile.title) now") {
+                            model.send(.startNextPhase)
+                        }
+                    }
                 }
             }
             .frame(height: 22)

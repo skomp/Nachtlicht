@@ -21,6 +21,26 @@ struct StatusTextTests {
             nextTransitionStart: t, nextTransitionEnd: t, nextUpdate: t)
     }
 
+    @Test func earlyStartTexts() {
+        let fading = AppStatus.earlyStart(EarlyStartStatus(profile: .morning, fromProfile: .night, fading: true, until: t))
+        let holding = AppStatus.earlyStart(EarlyStartStatus(profile: .morning, fromProfile: .night, fading: false, until: t))
+        let sched = target(active: .night, to: nil, next: .morning)
+        #expect(popoverHeaderLine(for: fading, target: sched, calendar: calendar, locale: locale) == "Night → Morning")
+        #expect(popoverHeaderLine(for: holding, target: sched, calendar: calendar, locale: locale) == "Morning")
+        #expect(statusLine(for: fading, calendar: calendar, locale: locale) == "Night → Morning · started early")
+        #expect(statusLine(for: holding, calendar: calendar, locale: locale) == "Morning · started early")
+        #expect(earlyStartLine(.morning) == "Morning started early")
+        #expect(profilesOnScreen(holding) == [.morning])
+        #expect(stripSentence(status: holding, schedule: sched, calendar: calendar, locale: locale)
+            == "Now: Morning · started early. Schedule: Night.")
+        #expect(pausedCardLine(holding, calendar: calendar, locale: locale) == "Morning started early")
+        #expect(pausedCardLine(.override(until: t), calendar: calendar, locale: locale) == "Paused until 15:53")
+        #expect(pausedCardLine(.automatic(sched), calendar: calendar, locale: locale) == nil)
+        #expect(holding.offersResume && AppStatus.override(until: nil).offersResume && !AppStatus.automatic(sched).offersResume)
+        #expect(offersSaveToPhase(status: holding, keepable: DisplayAdjustment(kelvin: 2730, deepRed: 0, brightness: 0.74),
+            phase: DisplayAdjustment(kelvin: 4500, deepRed: 0, brightness: 0.9)) == false)
+    }
+
     @Test func exception() {
         #expect(statusLine(for: .exception(appName: "Photoshop"), calendar: calendar, locale: locale)
             == "Paused while Photoshop is in front")

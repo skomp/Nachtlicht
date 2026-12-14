@@ -83,6 +83,7 @@ enum StripTimingCache {
 /// The profiles whose values are on screen: the schedule's active profile and the one it fades into.
 /// Empty unless the schedule itself is showing (not manual, overridden, disabled or paused).
 func profilesOnScreen(_ status: AppStatus) -> Set<ProfileKind> {
+    if case .earlyStart(let e) = status { return [e.profile] }  // its look follows the phase's live values
     guard case .automatic(let target) = status else { return [] }
     return Set([target.activeProfile] + (target.transitioningTo.map { [$0] } ?? []))
 }

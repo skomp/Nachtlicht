@@ -28,8 +28,8 @@ func statusLine(for status: AppStatus, calendar: Calendar, locale: Locale) -> St
         return "Paused while \(appName) is in front"
     case .manual:
         return "Manual"
-    case .earlyStart:
-        return "Manual"  // Task 2
+    case .earlyStart(let e):
+        return earlyStartPhase(e) + " · started early"
     case .override(let until):
         guard let until else { return "Manual" }
         return "Manual until " + timeString(until, calendar: calendar, locale: locale)
@@ -75,12 +75,22 @@ func popoverHeaderLine(for status: AppStatus, target: ScheduleTarget, calendar: 
         return "Off until " + timeString(until, calendar: calendar, locale: locale)
     case .exception, .manual:
         return statusLine(for: status, calendar: calendar, locale: locale)
-    case .override, .automatic, .earlyStart:
+    case .earlyStart(let e):
+        return earlyStartPhase(e)
+    case .override, .automatic:
         let phase = (status.automaticTarget ?? target)
         if let to = phase.transitioningTo { return "\(phase.activeProfile.title) → \(to.title)" }
         return phase.activeProfile.title
     }
 }
+
+/// An early start's phase: "Night → Morning" during its fade, then "Morning".
+private func earlyStartPhase(_ e: EarlyStartStatus) -> String {
+    e.fading ? "\(e.fromProfile.title) → \(e.profile.title)" : e.profile.title
+}
+
+/// The second line of the Follow schedule row while a phase was started early.
+func earlyStartLine(_ profile: ProfileKind) -> String { "\(profile.title) started early" }
 
 /// The second line of the Follow schedule row during an override.
 func pausedLine(until: Date?, calendar: Calendar, locale: Locale) -> String {
@@ -144,5 +154,26 @@ private extension AppStatus {
     var automaticTarget: ScheduleTarget? {
         if case .automatic(let t) = self { return t }
         return nil
+    }
+}
+
+extension AppStatus {
+    /// Whether something the user did is in front of the schedule and Resume would end it: an override
+    /// or an early start.
+    var offersResume: Bool {
+        switch self {
+        case .override, .earlyStart: true
+        case .disabled, .exception, .manual, .automatic: false
+        }
+    }
+}
+
+/// The Follow schedule card's orange line with Resume: "Paused until …" during an override, "<Phase>
+/// started early" during an early start; nil otherwise.
+func pausedCardLine(_ status: AppStatus, calendar: Calendar, locale: Locale) -> String? {
+    switch status {
+    case .override(let until): pausedLine(until: until, calendar: calendar, locale: locale)
+    case .earlyStart(let e): earlyStartLine(e.profile)
+    case .disabled, .exception, .manual, .automatic: nil
     }
 }
