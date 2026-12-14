@@ -16,8 +16,8 @@ the screen.
 
 ## How it differs from other tools
 
-Turn Night Shift off and quit f.lux while using Nachtlicht. They also change
-the display's colour and will fight with it.
+Turn off Night Shift and quit f.lux while you use Nachtlicht. They also set
+the display's colour, and the two apps will fight.
 
 |  | Night Shift | f.lux | Sundown | Nachtlicht |
 |---|---|---|---|---|
@@ -26,33 +26,28 @@ the display's colour and will fight with it.
 | Profiles per day | one on/off window | yes | presets, stepped | four, anchored to sun, clock, bedtime or wake |
 | Pause for an app | no | yes | not mentioned | yes |
 | Ambient light, flicker reduction | no | no | flicker-free mode | Extended build |
-| Latest Mac release | ships with macOS | v42.2, June 2023 | supports macOS 26 | supports macOS 26 |
+| Mac version | part of macOS | v42.2, last updated June 2023 | supports macOS 26 | supports macOS 26 |
 | Price | free, built in | free for personal use | $5/month, $39/year or $79 once | free |
 | Source code | closed | closed | closed | open, MIT |
 
 The other columns come from the vendors' own pages, read in December 2026.
 
-**Night Shift** is built in and needs nothing installed. That is its whole
-advantage. It has one slider and one schedule window. It cannot dim,
-Apple gives no Kelvin value for its warmest setting, and it has no deep red
-and no app exceptions. On external displays it depends on
-the display.
+**Night Shift** is built in, so there is nothing to install. It has one
+slider and one schedule window. It cannot dim, has no deep red and no app
+exceptions, and Apple gives no Kelvin value for its warmest setting. On
+external displays, support depends on the display.
 
 **f.lux** set the standard: fades that start at sunset and run past bedtime,
-per-app disable, and the Darkroom mode. Nachtlicht copies its fade model on
-purpose. But its Mac build has not changed since June 2023 (v42.2, whose own
-notes say multiple displays do not work on Ventura), its warmest preset is
-1200 K, and it does not dim in normal use. It is closed source.
+per-app disable, and Darkroom mode. Nachtlicht uses the same fade model. The
+Mac version was last updated in June 2023 (v42.2; its release notes say
+multiple displays do not work on Ventura). Its warmest preset is 1200 K, and
+it does not dim in normal use.
 
-**Sundown** is the app Nachtlicht is most like, and it was the main reference
-when Nachtlicht was designed: 500 K, real dimming, a flicker-free mode that
-holds the backlight and dims through the colour tables. All of that is fine.
-The price is not. It costs $5 a month, $39 a year, or $79 once for two
-computers. That is subscription pricing for something that writes 1024
-numbers into a gamma table a few times an evening, a job macOS has offered
-as one public function call since 2001. For $79 you could buy a warm desk
-lamp and still have money left over for a dimmer switch. Nachtlicht does the
-same job for nothing, and you can read every line of how it does it.
+**Sundown** is the closest to Nachtlicht and was its main design reference:
+500 K, dimming below the hardware minimum, and a flicker-free mode that holds
+the backlight steady and dims through the colour tables. It is a paid app:
+$5 a month, $39 a year, or $79 once for two computers. Nachtlicht covers most
+of the same ground for free, with source code you can read.
 
 What Nachtlicht does not do: it has no Intel or pre-macOS 26 support, its
 releases are not notarised, and its Extended features rely on private macOS
