@@ -130,7 +130,7 @@ public final class AppModel {
         var startTime: TimeInterval
     }
 
-    private enum StatusCase { case disabled, exception, manual, override, automatic }
+    private enum StatusCase { case disabled, exception, manual, override, earlyStart, automatic }
 
     /// `immediate`: cancel any jump and show the target. `animated`: jump to the target.
     /// `evaluate`: jump if the status case changed, else like `followAnimation`.
@@ -306,7 +306,7 @@ public final class AppModel {
             flushPendingSave(force: true)
             return
         case .enable, .disable, .resumeSchedule, .setAutomatic, .stepWarmer, .stepCooler, .stepBrighter,
-            .stepDimmer, .toggleDeepRed:
+            .stepDimmer, .toggleDeepRed, .startNextPhase:
             applyAndSchedule(now: now, mode: .animated)
         case .frontmostAppChanged:
             // Entering or leaving an exception is a jump. Switching between other apps (or between two
@@ -690,6 +690,7 @@ public final class AppModel {
         case .exception: .exception
         case .manual: .manual
         case .override: .override
+        case .earlyStart: .earlyStart
         case .automatic: .automatic
         }
     }

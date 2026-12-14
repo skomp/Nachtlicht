@@ -67,6 +67,10 @@ public enum AppEvent: Sendable {
     /// does (same target, same expiry, the look unchanged) and sets its LED value. Manual: sets
     /// `manualMagSafeLEDOff`.
     case setMagSafeLEDOff(Bool)
+    /// Starts the next schedule phase now: a fade over that phase's own transition time from the look on
+    /// screen, then the phase's look until its normal fade has ended (`EarlyStart`). Acts only while the
+    /// status is `.automatic` and no early start runs; otherwise a no-op.
+    case startNextPhase
 }
 
 public enum AppStatus: Equatable, Sendable {
@@ -74,6 +78,7 @@ public enum AppStatus: Equatable, Sendable {
     case exception(appName: String)
     case manual
     case override(until: Date?)
+    case earlyStart(EarlyStartStatus)
     case automatic(ScheduleTarget)
 }
 
@@ -107,6 +112,7 @@ public struct AppState: Equatable, Sendable {
     public mutating func reduce(_ e: AppEvent, now: Date, calendar: Calendar) {
         clearExpiredDisable(now: now)
         if config.override?.isActive(at: now) == false { config.override = nil }
+        if config.earlyStart?.isActive(at: now) == false { config.earlyStart = nil }
         for (key, settings) in config.displays where settings.override?.isActive(at: now) == false {
             config.displays[key]?.override = nil
         }
@@ -175,6 +181,8 @@ public struct AppState: Equatable, Sendable {
             preview = nil
         case .saveCurrentToProfile(let kind):
             saveCurrent(to: kind, now: now, calendar: calendar)
+        case .startNextPhase:
+            startNextPhase(now: now, calendar: calendar)
         case .evaluate:
             break
         case .frontmostAppChanged(let id):
@@ -283,10 +291,18 @@ public struct AppState: Equatable, Sendable {
         return config.exceptions.first { $0.bundleID == id }
     }
 
-    /// The global result ignoring the disabled state: manual mode, else the global override, else the schedule.
+    /// The early start in force at `date` in automatic mode, if any (an expired one is ignored).
+    private func activeEarlyStart(at date: Date) -> EarlyStart? {
+        guard config.automatic, let e = config.earlyStart, e.isActive(at: date) else { return nil }
+        return e
+    }
+
+    /// The global result ignoring the disabled state: manual mode, else the global override, else an early
+    /// start, else the schedule.
     private func globalAdjustment(at date: Date, calendar: Calendar) -> DisplayAdjustment {
         guard config.automatic else { return config.manual }
         if let o = activeOverride(at: date) { return o.adjustment }
+        if let e = activeEarlyStart(at: date) { return e.adjustment(at: date, to: config.schedule[e.profile].adjustment) }
         return Schedule.target(at: date, schedule: config.schedule, calendar: calendar).adjustment
     }
 
@@ -356,11 +372,17 @@ public struct AppState: Equatable, Sendable {
             return .override(until: o.expiresAt)
         }
         if let o = activeOverride(at: date) { return .override(until: o.expiresAt) }
+        if let e = activeEarlyStart(at: date) {
+            return .earlyStart(EarlyStartStatus(
+                profile: e.profile, fromProfile: e.fromProfile, fading: e.isFading(at: date), until: e.expiresAt))
+        }
         return .automatic(Schedule.target(at: date, schedule: config.schedule, calendar: calendar))
     }
 
     /// The phase that is "now": inside a fade the phase faded into, otherwise the active one.
+    /// An early start in force makes its phase "now".
     public func nowProfile(at date: Date, calendar: Calendar) -> ProfileKind {
+        if let e = activeEarlyStart(at: date) { return e.profile }
         let target = Schedule.target(at: date, schedule: config.schedule, calendar: calendar)
         return target.transitioningTo ?? target.activeProfile
     }
@@ -437,6 +459,10 @@ public struct AppState: Equatable, Sendable {
     private func shownMagSafeLEDOff(at date: Date, calendar: Calendar) -> Bool {
         guard config.automatic else { return config.manualMagSafeLEDOff }
         if let v = overrideMagSafeLEDOff(at: date) { return v }
+        if let e = activeEarlyStart(at: date) {
+            let into = config.schedule[e.profile].magSafeLEDOff
+            return e.isFading(at: date) ? (e.fromMagSafeLEDOff || into) : into
+        }
         let target = Schedule.target(at: date, schedule: config.schedule, calendar: calendar)
         let active = config.schedule[target.activeProfile].magSafeLEDOff
         guard let into = target.transitioningTo else { return active }
@@ -489,7 +515,16 @@ public struct AppState: Equatable, Sendable {
         for key in config.displays.keys {
             if let until = activeDisplayOverride(key, at: date)?.expiresAt, until > date { candidates.append(until) }
         }
-        if config.automatic, override == nil, !disabled {
+        let early = activeEarlyStart(at: date)
+        if let early, override == nil, !disabled {
+            // The early start replaces the schedule's updates: 15 s steps in its fade, then its end.
+            candidates.append(
+                early.isFading(at: date)
+                    ? min(date.addingTimeInterval(Schedule.transitionStep), early.fadeEnd) : early.expiresAt)
+        } else if let early {
+            candidates.append(early.expiresAt)
+        }
+        if config.automatic, override == nil, early == nil, !disabled {
             candidates.append(Schedule.target(at: date, schedule: config.schedule, calendar: calendar).nextUpdate)
         } else if config.automatic, override != nil, !disabled,
             let change = nextScheduledLEDChange(after: date, calendar: calendar)
@@ -532,10 +567,25 @@ public struct AppState: Equatable, Sendable {
             config.override = o
             return
         }
+        // Created from the look on screen (an early start's fade included), which the override then ends.
         let target = Schedule.target(at: now, schedule: config.schedule, calendar: calendar)
-        var o = ManualOverride(adjustment: target.adjustment, expiresAt: overrideExpiry(now: now, target: target))
+        var o = ManualOverride(
+            adjustment: globalAdjustment(at: now, calendar: calendar), expiresAt: overrideExpiry(now: now, target: target))
         edit(&o)
         config.override = o
+        config.earlyStart = nil
+    }
+
+    /// See `AppEvent.startNextPhase`.
+    private mutating func startNextPhase(now: Date, calendar: Calendar) {
+        guard config.earlyStart == nil, case .automatic(let target) = status(at: now, calendar: calendar) else { return }
+        let kind = target.nextProfile
+        let expiresAt = target.nextTransitionEnd
+        let fadeEnd = min(now.addingTimeInterval(Double(config.schedule[kind].transitionMinutes) * 60), expiresAt)
+        config.earlyStart = EarlyStart(
+            profile: kind, fromProfile: target.transitioningTo ?? target.activeProfile, from: target.adjustment,
+            fromMagSafeLEDOff: shownMagSafeLEDOff(at: now, calendar: calendar),
+            startedAt: now, fadeEnd: fadeEnd, expiresAt: expiresAt)
     }
 
     /// When an override created at `now` expires under the policy; `target` is the schedule at `now`.
@@ -559,9 +609,10 @@ public struct AppState: Equatable, Sendable {
         for key in config.displays.keys { config.displays[key]?.override = nil }
     }
 
-    /// Mode changes and "resume schedule" end every override, global and per display.
+    /// Mode changes and "resume schedule" end every override, global and per display, and an early start.
     private mutating func clearAllOverrides() {
         config.override = nil
+        config.earlyStart = nil
         clearDisplayOverrides()
     }
 

@@ -28,6 +28,8 @@ func statusLine(for status: AppStatus, calendar: Calendar, locale: Locale) -> St
         return "Paused while \(appName) is in front"
     case .manual:
         return "Manual"
+    case .earlyStart:
+        return "Manual"  // Task 2
     case .override(let until):
         guard let until else { return "Manual" }
         return "Manual until " + timeString(until, calendar: calendar, locale: locale)
@@ -73,7 +75,7 @@ func popoverHeaderLine(for status: AppStatus, target: ScheduleTarget, calendar: 
         return "Off until " + timeString(until, calendar: calendar, locale: locale)
     case .exception, .manual:
         return statusLine(for: status, calendar: calendar, locale: locale)
-    case .override, .automatic:
+    case .override, .automatic, .earlyStart:
         let phase = (status.automaticTarget ?? target)
         if let to = phase.transitioningTo { return "\(phase.activeProfile.title) → \(to.title)" }
         return phase.activeProfile.title
