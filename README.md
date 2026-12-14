@@ -71,7 +71,7 @@ check a download in the folder that holds both files with
 ### Installing either build
 
 1. Download `Nachtlicht-<version>.pkg` (standard) or
-   `Nachtlicht-Extended-<version>.pkg` from GitHub Releases.
+   `Nachtlicht-Extended-<version>.pkg` from [GitHub Releases](https://github.com/skomp/Nachtlicht/releases/latest).
 2. Open it. macOS says it cannot verify the package. Press Done.
 3. Open System Settings > Privacy & Security, press Open Anyway next to the
    package and confirm. Follow the installer steps. It installs
